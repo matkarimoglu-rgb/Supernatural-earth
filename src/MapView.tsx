@@ -1,28 +1,19 @@
 import { useEffect, useRef } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-
-export type Selected = {
-  title: string
-  mag: number
-  depth: number
-  time: string
-  lng: number
-  lat: number
-  url: string
-}
+import { LAYERS, EMPTY, describe, Sel, Bounds, FC } from './sources'
 
 type Props = {
   globe: boolean
-  showQuakes: boolean
-  quakes: any | null
+  data: Record<string, FC>
+  vis: Record<string, boolean>
   target: { lng: number; lat: number; zoom: number; n: number } | null
-  onSelect: (s: Selected | null) => void
+  onSelect: (s: Sel | null) => void
   onCursor: (lng: number, lat: number) => void
+  onBounds: (b: Bounds) => void
 }
 
 const STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
-const EMPTY = { type: 'FeatureCollection', features: [] }
 
 export default function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null)
@@ -35,10 +26,17 @@ export default function MapView(props: Props) {
     const map = mapRef.current
     if (!map || !readyRef.current) return
     map.setProjection({ type: p.current.globe ? 'globe' : 'mercator' })
-    const src = map.getSource('quakes') as maplibregl.GeoJSONSource | undefined
-    src?.setData((p.current.quakes ?? EMPTY) as any)
-    const vis = p.current.showQuakes ? 'visible' : 'none'
-    if (map.getLayer('quakes')) map.setLayoutProperty('quakes', 'visibility', vis)
+    for (const l of LAYERS) {
+      const src = map.getSource(l.id) as maplibregl.GeoJSONSource | undefined
+      src?.setData((p.current.data[l.id] ?? EMPTY) as any)
+      if (map.getLayer(l.id))
+        map.setLayoutProperty(l.id, 'visibility', p.current.vis[l.id] ? 'visible' : 'none')
+    }
+  }
+
+  const sendBounds = (map: maplibregl.Map) => {
+    const b = map.getBounds()
+    p.current.onBounds({ lamin: b.getSouth(), lamax: b.getNorth(), lomin: b.getWest(), lomax: b.getEast() })
   }
 
   useEffect(() => {
@@ -52,40 +50,23 @@ export default function MapView(props: Props) {
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
 
     map.on('style.load', () => {
-      map.addSource('quakes', { type: 'geojson', data: EMPTY as any })
-      map.addLayer({
-        id: 'quakes',
-        type: 'circle',
-        source: 'quakes',
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['get', 'mag'], 0, 3, 3, 7, 6, 18],
-          'circle-color': ['step', ['get', 'mag'], '#8fdcff', 3, '#ffd166', 5, '#ff8a3d', 6, '#ff4d4d'],
-          'circle-opacity': 0.75,
-          'circle-stroke-width': 1,
-          'circle-stroke-color': '#ffffff',
-        },
-      })
+      for (const l of LAYERS) {
+        map.addSource(l.id, { type: 'geojson', data: EMPTY as any })
+        map.addLayer({ id: l.id, type: 'circle', source: l.id, paint: l.paint })
+        map.on('click', l.id, (e) => {
+          const f = e.features?.[0]
+          if (!f) return
+          p.current.onSelect(describe(l.id, f.properties, (f.geometry as any).coordinates))
+        })
+        map.on('mouseenter', l.id, () => (map.getCanvas().style.cursor = 'pointer'))
+        map.on('mouseleave', l.id, () => (map.getCanvas().style.cursor = ''))
+      }
       readyRef.current = true
       apply()
+      sendBounds(map)
     })
 
-    map.on('click', 'quakes', (e) => {
-      const f = e.features?.[0]
-      if (!f) return
-      const pr: any = f.properties
-      const c = (f.geometry as any).coordinates
-      p.current.onSelect({
-        title: pr.place,
-        mag: pr.mag,
-        depth: c[2],
-        time: new Date(pr.time).toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
-        lng: c[0],
-        lat: c[1],
-        url: pr.url,
-      })
-    })
-    map.on('mouseenter', 'quakes', () => (map.getCanvas().style.cursor = 'pointer'))
-    map.on('mouseleave', 'quakes', () => (map.getCanvas().style.cursor = ''))
+    map.on('moveend', () => sendBounds(map))
     map.on('mousemove', (e) => p.current.onCursor(e.lngLat.lng, e.lngLat.lat))
 
     return () => {
@@ -94,7 +75,7 @@ export default function MapView(props: Props) {
     }
   }, [])
 
-  useEffect(apply, [props.globe, props.quakes, props.showQuakes])
+  useEffect(apply, [props.globe, props.data, props.vis])
 
   useEffect(() => {
     if (props.target && mapRef.current) {
