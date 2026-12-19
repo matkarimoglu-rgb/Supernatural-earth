@@ -1,68 +1,90 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
-const TOPICS = ['earthquake OR flood OR wildfire', 'Uzbekistan', 'aviation', 'economy']
+const SRC: [string, string][] = [
+  ['google', 'Google News'],
+  ['bbc', 'BBC World'],
+  ['bbcru', 'BBC Русская'],
+  ['cnn', 'CNN'],
+  ['aljazeera', 'Al Jazeera'],
+]
 
-const fmt = (s: string) =>
-  String(s).replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2}).*/, '$1-$2-$3 $4:$5') + ' UTC'
+const fmt = (s: string) => {
+  const d = new Date(s)
+  return isNaN(+d) ? s : d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC'
+}
 
 export default function NewsPanel() {
-  const [q, setQ] = useState(TOPICS[0])
+  const [src, setSrc] = useState('google')
+  const [q, setQ] = useState('')
+  const [lang, setLang] = useState('ru')
   const [items, setItems] = useState<any[]>([])
   const [msg, setMsg] = useState('')
 
-  async function load(query: string) {
+  async function load(s: string, query: string, l: string) {
     setMsg('Загрузка...')
     setItems([])
     try {
       const url =
-        'https://api.gdeltproject.org/api/v2/doc/doc?query=' + encodeURIComponent(query) +
-        '&mode=artlist&maxrecords=20&format=json&sort=datedesc'
+        '/api/news?src=' + s + '&q=' + encodeURIComponent(query) + '&lang=' + l
       const r = await fetch(url)
-      if (!r.ok) throw new Error('HTTP ' + r.status)
-      const t = await r.text()
       let j: any
       try {
-        j = JSON.parse(t)
+        j = await r.json()
       } catch {
-        throw new Error(t.slice(0, 90))
+        throw new Error('функция /api/news не найдена: папка api должна лежать в корне репозитория')
       }
-      setItems(j.articles || [])
-      setMsg('Найдено материалов: ' + (j.articles || []).length)
+      if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status)
+      setItems(j.items || [])
+      setMsg('Материалов: ' + (j.items || []).length)
     } catch (e: any) {
-      setMsg('GDELT: ошибка (' + (e.message === 'Failed to fetch' ? 'сеть или CORS' : e.message) + ')')
+      setMsg('Новости: ошибка (' + e.message + ')')
     }
   }
+
+  useEffect(() => {
+    load('google', '', 'ru')
+  }, [])
 
   return (
     <>
       <h2>МИРОВЫЕ СОБЫТИЯ</h2>
       <div className="chips">
-        {TOPICS.map((t) => (
-          <button key={t} className={'chip' + (q === t ? ' on' : '')} onClick={() => { setQ(t); load(t) }}>
-            {t.length > 16 ? 'Бедствия' : t}
+        {SRC.map(([id, name]) => (
+          <button
+            key={id}
+            className={'chip' + (src === id ? ' on' : '')}
+            onClick={() => { setSrc(id); load(id, q, lang) }}
+          >
+            {name}
           </button>
         ))}
       </div>
-      <input
-        className="input"
-        style={{ textTransform: 'none' }}
-        value={q}
-        placeholder="Тема на английском, например: Tashkent"
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && load(q)}
-      />
-      <div className="chips">
-        <button className="chip on" onClick={() => load(q)}>Найти</button>
-      </div>
+      {src === 'google' && (
+        <>
+          <input
+            className="input"
+            style={{ textTransform: 'none' }}
+            value={q}
+            placeholder="Тема, например: Ташкент или землетрясение"
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && load('google', q, lang)}
+          />
+          <div className="chips">
+            <button className={'chip' + (lang === 'ru' ? ' on' : '')} onClick={() => { setLang('ru'); load('google', q, 'ru') }}>RU</button>
+            <button className={'chip' + (lang === 'en' ? ' on' : '')} onClick={() => { setLang('en'); load('google', q, 'en') }}>EN</button>
+            <button className="chip on" onClick={() => load('google', q, lang)}>Найти</button>
+          </div>
+        </>
+      )}
       {msg && <p className={msg.includes('ошибка') ? 'err' : 'dim'}>{msg}</p>}
       {items.map((a, i) => (
-        <a key={i} className="item" href={a.url} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+        <a key={i} className="item" href={a.link} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
           {a.title}
-          <small>{a.domain} · {a.sourcecountry} · {fmt(a.seendate)}</small>
+          <small>{a.source ? a.source + ' · ' : ''}{fmt(a.date)}</small>
         </a>
       ))}
       <p className="dim">
-        Источник: GDELT. Это заголовки изданий, достоверность не проверяется. Сверяйте с независимыми источниками.
+        Показаны только заголовки и ссылки на оригиналы. Достоверность не проверяется: сверяйте несколько независимых источников.
       </p>
     </>
   )
