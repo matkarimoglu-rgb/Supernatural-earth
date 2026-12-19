@@ -1,26 +1,28 @@
-.mapview { position: absolute; inset: 0; }
+.mapview { position: absolute; inset: 0; opacity: 0.82; }
 .stage { grid-area: stage; position: relative; pointer-events: none; }
 .stage > * { pointer-events: auto; }
 .ctrl { position: absolute; top: 0; left: 0; display: flex; flex-wrap: wrap; gap: 6px; max-width: 78%; }
 .chip {
-  background: rgba(60, 66, 74, 0.45); backdrop-filter: blur(14px);
+  background: var(--chip); backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   color: var(--dim); border: 1px solid var(--line); border-radius: 10px;
   padding: 7px 12px; cursor: pointer; font-size: 12px; font-family: inherit;
   transition: background 0.18s, color 0.18s, transform 0.1s;
 }
-.chip:hover { background: rgba(255, 255, 255, 0.16); color: var(--text); }
+.chip:hover { background: rgba(255, 255, 255, 0.2); color: var(--text); }
 .chip:active { transform: scale(0.96); }
-.chip.on { color: var(--accent); border-color: var(--accent); }
+.chip.on { color: var(--accent); border-color: var(--accent); background: rgba(255, 255, 255, 0.16); }
 .badge, .searchmsg, .coords {
   position: absolute; font-size: 12px; color: var(--dim);
-  background: rgba(60, 66, 74, 0.5); backdrop-filter: blur(14px);
+  background: var(--chip); backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px;
 }
-.badge { top: 0; right: 0; color: var(--accent); }
+.badge { top: 40px; right: 0; color: var(--accent); }
 .searchmsg { bottom: 0; left: 0; max-width: 60%; }
 .coords { bottom: 0; right: 50px; font-variant-numeric: tabular-nums; }
+.infotoggle { position: absolute; top: 0; right: 0; }
+.infohead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 11px; letter-spacing: 0.16em; color: var(--dim); }
 
 .info { grid-area: info; padding: 16px; overflow-y: auto; scrollbar-width: thin; }
 .info h2 { font-size: 12px; letter-spacing: 0.16em; color: var(--accent); margin: 0 0 8px; }
@@ -28,41 +30,36 @@
 .info p { margin-top: 6px; font-size: 14px; }
 .info a { color: var(--accent); }
 .dim { color: var(--dim); }
-.err { color: #ff9a9a; }
+.err { color: #ffb0b0; }
 .stat { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .stat div {
-  background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.09); border: 1px solid var(--line);
   border-radius: 10px; padding: 8px 10px; font-size: 12px; color: var(--dim);
 }
 .stat b { display: block; font-size: 18px; color: var(--text); font-weight: 600; }
 .item {
   display: block; width: 100%; text-align: left; margin-top: 6px;
-  background: rgba(255, 255, 255, 0.06); border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid transparent;
   border-radius: 10px; padding: 8px 10px; color: var(--text);
   font-size: 13px; font-family: inherit; cursor: pointer;
   transition: background 0.18s, border-color 0.18s;
 }
-.item:hover { background: rgba(255, 255, 255, 0.14); border-color: var(--accent); }
+.item:hover { background: rgba(255, 255, 255, 0.17); border-color: var(--accent); }
 .item small { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
 .row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; margin-top: 6px; color: var(--dim); }
 .row b { color: var(--text); font-weight: 500; }
-@media (max-width: 800px) {
-  .info { max-height: 34vh; }
-}
-.infotoggle { position: absolute; top: 0; right: 0; }
-.badge { top: 40px; }
-.infohead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 11px; letter-spacing: 0.16em; color: var(--dim); }
-.app.closed { grid-template-columns: 230px 1fr 0; gap: 12px 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .input {
-  width: 100%; background: rgba(0, 0, 0, 0.22); border: 1px solid var(--line);
+  width: 100%; background: rgba(0, 0, 0, 0.26); border: 1px solid var(--line);
   border-radius: 10px; color: var(--text); padding: 8px 10px; outline: none;
   font-family: inherit; text-transform: uppercase; margin-top: 8px;
 }
 .input:focus { border-color: var(--accent); }
+.app.closed { grid-template-columns: 230px 1fr 0; gap: 12px 0; }
 @media (max-width: 1100px) {
   .app.closed { grid-template-columns: 64px 1fr 0; }
 }
 @media (max-width: 800px) {
+  .info { max-height: 34vh; }
   .app.closed { grid-template-columns: 1fr; }
 }
