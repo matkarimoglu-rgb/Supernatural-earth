@@ -1,4 +1,11 @@
-const HOSTS = ['opensky-network.org', 'api.gdeltproject.org', 'earthquake.usgs.gov', 'eonet.gsfc.nasa.gov']
+const HOSTS = [
+  'opensky-network.org',
+  'api.gdeltproject.org',
+  'earthquake.usgs.gov',
+  'eonet.gsfc.nasa.gov',
+  'meri.digitraffic.fi',
+  'rata.digitraffic.fi',
+]
 
 const orig = window.fetch.bind(window)
 
