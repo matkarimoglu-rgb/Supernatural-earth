@@ -4,8 +4,18 @@ import Icon from './icons'
 import Sky from './sky'
 import AirPanel from './AirPanel'
 import TravelerPanel from './TravelerPanel'
-import { MODULES, MAP_MODULES, Place } from './lib'
+import SatPanel, { Raster } from './SatPanel'
+import EventsPanel from './EventsPanel'
+import NewsPanel from './NewsPanel'
+import CityPanel from './CityPanel'
+import SoonPanel from './SoonPanel'
+import { MODULES, Place } from './lib'
 import { LAYERS, runSource, describe, Result, Sel, Bounds, FC } from './sources'
+
+const SOON = [
+  'MARITIME', 'LAND TRANSPORT', 'INVESTIGATION', 'DOSSIER', 'WATCHLIST',
+  'DATA VAULT', 'REPORTS', 'AI ASSISTANT', 'SYSTEM SETTINGS',
+]
 
 export default function App() {
   const [active, setActive] = useState('COMMAND CENTER')
@@ -13,6 +23,7 @@ export default function App() {
   const [globe, setGlobe] = useState(true)
   const [vis, setVis] = useState<Record<string, boolean>>({ quakes: true, events: true, planes: false })
   const [data, setData] = useState<Record<string, FC>>({})
+  const [raster, setRaster] = useState<Raster>(null)
   const [results, setResults] = useState<Result[]>([])
   const [lastUpdate, setLastUpdate] = useState('нет данных')
   const [selected, setSelected] = useState<Sel | null>(null)
@@ -35,7 +46,10 @@ export default function App() {
     setActive(m)
     setSelected(null)
     if (m === 'AIR TRAFFIC') setVis({ quakes: false, events: false, planes: true })
-    if (m === 'TRAVELER' || m === 'NATURAL EVENTS') setVis({ quakes: true, events: true, planes: false })
+    else if (m === 'SATELLITE') setVis({ quakes: false, events: false, planes: false })
+    else if (m === 'TIME MACHINE') setVis({ quakes: true, events: false, planes: false })
+    else if (['TRAVELER', 'NATURAL EVENTS', 'CITY INTELLIGENCE', 'WEATHER'].includes(m))
+      setVis({ quakes: true, events: true, planes: false })
   }
 
   async function updateData() {
@@ -86,14 +100,20 @@ export default function App() {
     setPlace({ name: 'Центр карты ' + lat.toFixed(2) + ', ' + lng.toFixed(2), lat, lng })
   }
 
-  function pickPlane(f: any) {
+  function pickFeature(layer: string, f: any) {
     const c = f.geometry.coordinates
-    setSelected(describe('planes', f.properties, c))
-    setTarget({ lng: c[0], lat: c[1], zoom: 7, n: Date.now() })
+    setSelected(describe(layer, f.properties, c))
+    setTarget({ lng: c[0], lat: c[1], zoom: layer === 'planes' ? 7 : 5, n: Date.now() })
+  }
+
+  function setQuakes(f: FC) {
+    setData((d) => ({ ...d, quakes: f }))
+    setVis((v) => ({ ...v, quakes: true }))
   }
 
   const okCount = results.filter((r) => r.ok).length
   const planes = (data.planes?.features ?? []) as any[]
+  const generic = active === 'COMMAND CENTER' || active === 'LIVE MAP'
 
   return (
     <>
@@ -103,6 +123,7 @@ export default function App() {
           globe={globe}
           data={data}
           vis={vis}
+          raster={raster}
           target={target}
           onSelect={setSelected}
           onCursor={(lng, lat) => setCursor([lng, lat])}
@@ -161,7 +182,7 @@ export default function App() {
           {!infoOpen && (
             <button className="chip infotoggle" onClick={() => setInfoOpen(true)}>ИНФОРМАЦИЯ</button>
           )}
-          {!MAP_MODULES.includes(active) && <div className="badge">{active}: модуль в разработке</div>}
+          {SOON.includes(active) && <div className="badge">{active}: в разработке</div>}
           {searchMsg && <div className="searchmsg">{searchMsg}</div>}
           <div className="coords">{cursor ? `${cursor[1].toFixed(4)}, ${cursor[0].toFixed(4)}` : '—'}</div>
         </main>
@@ -173,10 +194,19 @@ export default function App() {
               <button className="chip" onClick={() => setInfoOpen(false)}>Свернуть</button>
             </div>
 
-            {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={pickPlane} />}
-            {active === 'TRAVELER' && <TravelerPanel place={place} data={data} onCenter={centerPlace} />}
+            {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={(f) => pickFeature('planes', f)} />}
+            {(active === 'TRAVELER' || active === 'WEATHER') && (
+              <TravelerPanel place={place} data={data} onCenter={centerPlace} />
+            )}
+            {(active === 'SATELLITE' || active === 'TIME MACHINE') && (
+              <SatPanel key={active} mode={active} onRaster={setRaster} onQuakes={setQuakes} />
+            )}
+            {active === 'NATURAL EVENTS' && <EventsPanel data={data} onPick={pickFeature} />}
+            {active === 'WORLD EVENTS' && <NewsPanel />}
+            {active === 'CITY INTELLIGENCE' && <CityPanel place={place} />}
+            {SOON.includes(active) && <SoonPanel id={active} />}
 
-            {active !== 'AIR TRAFFIC' && active !== 'TRAVELER' && (
+            {generic && (
               <>
                 <h2>ИНФОРМАЦИЯ</h2>
                 {!selected && (
