@@ -8,7 +8,7 @@ const utc = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0
 
 async function getJson(url: string) {
   const ctl = new AbortController()
-  const t = setTimeout(() => ctl.abort(), 20000)
+  const t = setTimeout(() => ctl.abort(), 25000)
   try {
     const r = await fetch(url, { signal: ctl.signal })
     if (!r.ok) throw new Error('HTTP ' + r.status + (r.status === 429 ? ' (лимит запросов исчерпан)' : ''))
@@ -88,6 +88,47 @@ export const SOURCES: { id: string; name: string; run: Run }[] = [
       return { data: { type: 'FeatureCollection', features }, note: credits ? 'кредитов осталось: ' + credits : '' }
     },
   },
+  {
+    id: 'ships',
+    name: 'Digitraffic: суда (Финляндия, Балтика)',
+    run: async () => {
+      const { json } = await getJson('https://meri.digitraffic.fi/api/ais/v1/locations')
+      const features = (json.features || [])
+        .filter((f: any) => f.geometry && Array.isArray(f.geometry.coordinates))
+        .map((f: any) => ({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: f.geometry.coordinates },
+          properties: {
+            mmsi: f.mmsi ?? f.properties?.mmsi,
+            sog: f.properties?.sog,
+            cog: f.properties?.cog,
+            heading: f.properties?.heading,
+            t: f.properties?.timestampExternal,
+          },
+        }))
+      return { data: { type: 'FeatureCollection', features } }
+    },
+  },
+  {
+    id: 'trains',
+    name: 'Digitraffic: поезда (Финляндия)',
+    run: async () => {
+      const { json } = await getJson('https://rata.digitraffic.fi/api/v1/train-locations/latest/')
+      const features = (Array.isArray(json) ? json : [])
+        .filter((t: any) => t.location && Array.isArray(t.location.coordinates))
+        .map((t: any) => ({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: t.location.coordinates },
+          properties: {
+            train: t.trainNumber,
+            date: t.departureDate,
+            speed: t.speed,
+            t: Date.parse(t.timestamp),
+          },
+        }))
+      return { data: { type: 'FeatureCollection', features } }
+    },
+  },
 ]
 
 export async function runSource(id: string, b: Bounds | null): Promise<{ result: Result; data?: FC }> {
@@ -106,6 +147,33 @@ export async function runSource(id: string, b: Bounds | null): Promise<{ result:
   } catch (e: any) {
     const m = e?.name === 'AbortError' ? 'таймаут' : e?.message === 'Failed to fetch' ? 'сеть или CORS' : e?.message
     return { result: { id, name: src.name, ok: false, count: 0, message: 'ошибка: ' + m, ms: Math.round(performance.now() - t0) } }
+  }
+}
+
+export function advance(
+  fc: FC,
+  base: number,
+  now: number,
+  spd: (p: any) => number | null,
+  crs: (p: any) => number | null
+): FC {
+  const dt = Math.min(180, Math.max(0, (now - base) / 1000))
+  const R = 6371000
+  const r = Math.PI / 180
+  return {
+    type: 'FeatureCollection',
+    features: fc.features.map((f) => {
+      const v = spd(f.properties)
+      const c = crs(f.properties)
+      if (v == null || c == null || v <= 0) return f
+      const d = ((v / 3.6) * dt) / R
+      const [lng, lat] = f.geometry.coordinates
+      const la = lat * r
+      const th = c * r
+      const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(th))
+      const lo2 = lng * r + Math.atan2(Math.sin(th) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2))
+      return { ...f, geometry: { type: 'Point', coordinates: [((lo2 / r + 540) % 360) - 180, la2 / r] } }
+    }),
   }
 }
 
@@ -141,22 +209,56 @@ export const LAYERS: { id: string; label: string; paint: any }[] = [
       'circle-opacity': 0.95,
     },
   },
+  {
+    id: 'ships',
+    label: 'Суда (FI)',
+    paint: { 'circle-radius': 3, 'circle-color': '#9fe3d6', 'circle-opacity': 0.9 },
+  },
+  {
+    id: 'trains',
+    label: 'Поезда (FI)',
+    paint: {
+      'circle-radius': 4.5,
+      'circle-color': '#ffd166',
+      'circle-opacity': 0.95,
+      'circle-stroke-width': 1,
+      'circle-stroke-color': '#ffffff',
+    },
+  },
 ]
 
 export function describe(layer: string, p: any, c: number[]): Sel {
+  const pos = c[1].toFixed(3) + ', ' + c[0].toFixed(3)
   if (layer === 'quakes')
     return {
       title: p.place,
       url: p.url,
       rows: [['Тип', 'землетрясение'], ['Магнитуда', String(p.mag)], ['Глубина', c[2] + ' км'],
-        ['Время', utc(p.time)], ['Координаты', c[1].toFixed(3) + ', ' + c[0].toFixed(3)], ['Источник', 'USGS']],
+        ['Время', utc(p.time)], ['Координаты', pos], ['Источник', 'USGS']],
     }
   if (layer === 'events')
     return {
       title: p.title,
       url: p.url,
       rows: [['Тип', p.category], ['Дата', String(p.date).replace('T', ' ').slice(0, 16) + ' UTC'],
-        ['Координаты', c[1].toFixed(3) + ', ' + c[0].toFixed(3)], ['Источник', 'NASA EONET']],
+        ['Координаты', pos], ['Источник', 'NASA EONET']],
+    }
+  if (layer === 'ships') {
+    const kn = p.sog == null || p.sog >= 102 ? null : p.sog
+    return {
+      title: 'Судно MMSI ' + p.mmsi,
+      rows: [['Тип', 'судно'], ['MMSI', String(p.mmsi)],
+        ['Скорость', kn == null ? 'н/д' : kn + ' уз'],
+        ['Курс', p.cog == null || p.cog >= 360 ? 'н/д' : Math.round(p.cog) + '°'],
+        ['Координаты', pos], ['Данные от', p.t ? utc(p.t) : 'н/д'], ['Источник', 'Fintraffic Digitraffic']],
+    }
+  }
+  if (layer === 'trains')
+    return {
+      title: 'Поезд № ' + p.train,
+      rows: [['Тип', 'поезд'], ['Скорость', (p.speed ?? 'н/д') + ' км/ч'],
+        ['Дата отправления', String(p.date)], ['Координаты', pos],
+        ['Данные от', p.t ? utc(p.t) : 'н/д'], ['Источник', 'Fintraffic Digitraffic']],
     }
   return {
     title: p.callsign || p.icao,
