@@ -1,2 +1,2 @@
-# Supernatural-earth
+# Hastinakog
 In God we trust!
