@@ -4,25 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>OBSIDIAN</title>
-    <style>
-      :root {
-        --bg: #12151a;
-        --glass: rgba(190, 198, 208, 0.07);
-        --line: rgba(200, 208, 218, 0.2);
-        --text: #dde2e9;
-        --dim: #8a929d;
-        --accent: #8fdcff;
-      }
-      * { box-sizing: border-box; margin: 0; }
-      html, body, #root { height: 100%; }
-      body {
-        background: radial-gradient(circle at 30% 15%, #262c35, var(--bg) 70%);
-        color: var(--text);
-        font-family: Inter, system-ui, sans-serif;
-      }
-      .app {
-        height: 100%;
-        display: grid;
-        gap: 12px;
-        padding: 12px;
-        grid-template-columns: 220px 1fr 280px;
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
