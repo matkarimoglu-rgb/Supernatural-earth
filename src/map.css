@@ -49,3 +49,20 @@
 @media (max-width: 800px) {
   .info { max-height: 34vh; }
 }
+.infotoggle { position: absolute; top: 0; right: 0; }
+.badge { top: 40px; }
+.infohead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 11px; letter-spacing: 0.16em; color: var(--dim); }
+.app.closed { grid-template-columns: 230px 1fr 0; gap: 12px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.input {
+  width: 100%; background: rgba(0, 0, 0, 0.22); border: 1px solid var(--line);
+  border-radius: 10px; color: var(--text); padding: 8px 10px; outline: none;
+  font-family: inherit; text-transform: uppercase; margin-top: 8px;
+}
+.input:focus { border-color: var(--accent); }
+@media (max-width: 1100px) {
+  .app.closed { grid-template-columns: 64px 1fr 0; }
+}
+@media (max-width: 800px) {
+  .app.closed { grid-template-columns: 1fr; }
+}
