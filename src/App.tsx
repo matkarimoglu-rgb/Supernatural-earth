@@ -9,19 +9,23 @@ import EventsPanel from './EventsPanel'
 import NewsPanel from './NewsPanel'
 import CityPanel from './CityPanel'
 import SoonPanel from './SoonPanel'
+import LivePanel from './LivePanel'
 import { MODULES, Place } from './lib'
-import { LAYERS, runSource, describe, Result, Sel, Bounds, FC } from './sources'
+import { LAYERS, runSource, describe, advance, Result, Sel, Bounds, FC } from './sources'
 
-const SOON = [
-  'MARITIME', 'LAND TRANSPORT', 'INVESTIGATION', 'DOSSIER', 'WATCHLIST',
-  'DATA VAULT', 'REPORTS', 'AI ASSISTANT', 'SYSTEM SETTINGS',
-]
+const SOON = ['INVESTIGATION', 'DOSSIER', 'WATCHLIST', 'DATA VAULT', 'REPORTS', 'AI ASSISTANT', 'SYSTEM SETTINGS']
+
+const planeSpeed = (p: any) => (p.ground || p.speed == null ? null : p.speed)
+const planeCourse = (p: any) => (p.track == null ? null : p.track)
+const shipSpeed = (p: any) => (p.sog == null || p.sog >= 102 ? null : p.sog * 1.852)
+const shipCourse = (p: any) =>
+  p.cog != null && p.cog < 360 ? p.cog : p.heading != null && p.heading < 360 ? p.heading : null
 
 export default function App() {
   const [active, setActive] = useState('COMMAND CENTER')
   const [now, setNow] = useState(new Date())
   const [globe, setGlobe] = useState(true)
-  const [vis, setVis] = useState<Record<string, boolean>>({ quakes: true, events: true, planes: false })
+  const [vis, setVis] = useState<Record<string, boolean>>({ quakes: true, events: true })
   const [data, setData] = useState<Record<string, FC>>({})
   const [raster, setRaster] = useState<Raster>(null)
   const [results, setResults] = useState<Result[]>([])
@@ -35,7 +39,11 @@ export default function App() {
   const [place, setPlace] = useState<Place | null>(null)
   const [infoOpen, setInfoOpen] = useState(true)
   const [skyPos, setSkyPos] = useState({ lat: 41.3, lng: 64.5 })
+  const [live, setLive] = useState(false)
+  const [liveSec, setLiveSec] = useState(60)
   const bounds = useRef<Bounds | null>(null)
+  const busy = useRef(false)
+  const base = useRef<Record<string, { fc: FC; at: number }>>({})
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000)
@@ -45,18 +53,29 @@ export default function App() {
   function openModule(m: string) {
     setActive(m)
     setSelected(null)
-    if (m === 'AIR TRAFFIC') setVis({ quakes: false, events: false, planes: true })
-    else if (m === 'SATELLITE') setVis({ quakes: false, events: false, planes: false })
-    else if (m === 'TIME MACHINE') setVis({ quakes: true, events: false, planes: false })
+    if (m === 'AIR TRAFFIC') setVis({ planes: true })
+    else if (m === 'MARITIME') {
+      setVis({ ships: true })
+      setTarget({ lat: 60.2, lng: 24.0, zoom: 5, n: Date.now() })
+    } else if (m === 'LAND TRANSPORT') {
+      setVis({ trains: true })
+      setTarget({ lat: 63.0, lng: 26.0, zoom: 4.6, n: Date.now() })
+    } else if (m === 'SATELLITE') setVis({})
+    else if (m === 'TIME MACHINE') setVis({ quakes: true })
     else if (['TRAVELER', 'NATURAL EVENTS', 'CITY INTELLIGENCE', 'WEATHER'].includes(m))
-      setVis({ quakes: true, events: true, planes: false })
+      setVis({ quakes: true, events: true })
   }
 
   async function updateData() {
     const ids = LAYERS.map((l) => l.id).filter((id) => vis[id])
-    if (!ids.length) return
+    if (!ids.length || busy.current) return
+    busy.current = true
     setLoading(true)
     const out = await Promise.all(ids.map((id) => runSource(id, bounds.current)))
+    const t = Date.now()
+    out.forEach((o) => {
+      if (o.data && (o.result.id === 'planes' || o.result.id === 'ships')) base.current[o.result.id] = { fc: o.data, at: t }
+    })
     setData((d) => {
       const n = { ...d }
       out.forEach((o) => { if (o.data) n[o.result.id] = o.data })
@@ -64,8 +83,38 @@ export default function App() {
     })
     setResults(out.map((o) => o.result))
     if (out.some((o) => o.result.ok)) setLastUpdate(new Date().toISOString().slice(11, 19) + ' UTC')
+    if (out.some((o) => o.result.message.includes('429'))) {
+      setLive(false)
+      setSearchMsg('LIVE остановлен: лимит запросов источника (429)')
+    }
+    busy.current = false
     setLoading(false)
   }
+
+  const upd = useRef(updateData)
+  upd.current = updateData
+
+  useEffect(() => {
+    if (!live) return
+    upd.current()
+    const t = setInterval(() => upd.current(), liveSec * 1000)
+    return () => clearInterval(t)
+  }, [live, liveSec])
+
+  useEffect(() => {
+    if (!live) return
+    const t = setInterval(() => {
+      const b = base.current
+      const n = Date.now()
+      setData((d) => {
+        const x = { ...d }
+        if (vis.planes && b.planes) x.planes = advance(b.planes.fc, b.planes.at, n, planeSpeed, planeCourse)
+        if (vis.ships && b.ships) x.ships = advance(b.ships.fc, b.ships.at, n, shipSpeed, shipCourse)
+        return x
+      })
+    }, 1000)
+    return () => clearInterval(t)
+  }, [live, vis.planes, vis.ships])
 
   async function search() {
     const q = query.trim()
@@ -103,7 +152,7 @@ export default function App() {
   function pickFeature(layer: string, f: any) {
     const c = f.geometry.coordinates
     setSelected(describe(layer, f.properties, c))
-    setTarget({ lng: c[0], lat: c[1], zoom: layer === 'planes' ? 7 : 5, n: Date.now() })
+    setTarget({ lng: c[0], lat: c[1], zoom: ['planes', 'ships', 'trains'].includes(layer) ? 8 : 5, n: Date.now() })
   }
 
   function setQuakes(f: FC) {
@@ -136,7 +185,7 @@ export default function App() {
 
       <div className={'app' + (infoOpen ? '' : ' closed')}>
         <header className="glass top">
-          <div className="logo">HASTINAKOG</div>
+          <div className="logo">OBSIDIAN</div>
           <input
             className="search"
             placeholder="Страна, город или координаты (41.3, 69.2) и Enter"
@@ -178,11 +227,25 @@ export default function App() {
                 {l.label}
               </button>
             ))}
+            <button className={'chip live' + (live ? ' on' : '')} onClick={() => setLive(!live)}>LIVE</button>
+            {live && (
+              <button
+                className="chip"
+                onClick={() => setLiveSec(liveSec === 30 ? 60 : liveSec === 60 ? 120 : 30)}
+              >
+                каждые {liveSec} с
+              </button>
+            )}
           </div>
           {!infoOpen && (
             <button className="chip infotoggle" onClick={() => setInfoOpen(true)}>ИНФОРМАЦИЯ</button>
           )}
           {SOON.includes(active) && <div className="badge">{active}: в разработке</div>}
+          {live && (
+            <div className="livebadge">
+              LIVE: данные обновляются каждые {liveSec} с, между обновлениями движение рассчитывается по скорости и курсу
+            </div>
+          )}
           {searchMsg && <div className="searchmsg">{searchMsg}</div>}
           <div className="coords">{cursor ? `${cursor[1].toFixed(4)}, ${cursor[0].toFixed(4)}` : '—'}</div>
         </main>
@@ -195,6 +258,12 @@ export default function App() {
             </div>
 
             {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={(f) => pickFeature('planes', f)} />}
+            {active === 'MARITIME' && (
+              <LivePanel kind="ships" items={(data.ships?.features ?? []) as any[]} onPick={pickFeature} />
+            )}
+            {active === 'LAND TRANSPORT' && (
+              <LivePanel kind="trains" items={(data.trains?.features ?? []) as any[]} onPick={pickFeature} />
+            )}
             {(active === 'TRAVELER' || active === 'WEATHER') && (
               <TravelerPanel place={place} data={data} onCenter={centerPlace} />
             )}
@@ -236,7 +305,7 @@ export default function App() {
               </p>
             ))}
             <h2>ХРАНИЛИЩЕ</h2>
-            <p className="dim">Облако не подключено. После обновления страницы данные сбрасываются. Это следующий шаг.</p>
+            <p className="dim">Облако не подключено. После обновления страницы данные сбрасываются.</p>
           </aside>
         )}
       </div>
