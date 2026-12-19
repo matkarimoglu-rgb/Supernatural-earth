@@ -3,6 +3,8 @@ const ALLOW = [
   'api.gdeltproject.org',
   'earthquake.usgs.gov',
   'eonet.gsfc.nasa.gov',
+  'meri.digitraffic.fi',
+  'rata.digitraffic.fi',
 ]
 
 export default async function handler(req, res) {
@@ -20,7 +22,7 @@ export default async function handler(req, res) {
     const left = r.headers.get('x-rate-limit-remaining')
     if (left) res.setHeader('x-rate-limit-remaining', left)
     res.setHeader('Content-Type', r.headers.get('content-type') || 'application/json')
-    res.setHeader('Cache-Control', 's-maxage=15')
+    res.setHeader('Cache-Control', 's-maxage=10')
     res.status(r.status).send(text)
   } catch (e) {
     res.status(502).json({ error: String(e.message || e) })
