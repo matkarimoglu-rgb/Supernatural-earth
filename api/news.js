@@ -1,21 +1,30 @@
+const yt = (id) => 'https://www.youtube.com/feeds/videos.xml?channel_id=' + id
+
 const FEEDS = {
   bbc: 'https://feeds.bbci.co.uk/news/world/rss.xml',
   bbcru: 'https://feeds.bbci.co.uk/russian/rss.xml',
   cnn: 'http://rss.cnn.com/rss/edition_world.rss',
   aljazeera: 'https://www.aljazeera.com/xml/rss/all.xml',
+  ytbbc: yt('UC16niRr50-MSBwiO3YDb3RA'),
+  ytaj: yt('UCNye-wNBqNL5ZzHSJj3l8Bg'),
+  ytdw: yt('UCknLrEdhRCp1aegoMqRaCZg'),
+  ytcnn: yt('UCupvZG-5ko_eiXAupbDfxWw'),
+  ytsky: yt('UCoMdktPbSTixAyNGwb-UYkQ'),
 }
 
-function clean(s) {
+function decode(s) {
   return String(s || '')
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]+>/g, '')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&apos;/g, "'")
     .replace(/&amp;/g, '&')
-    .trim()
+}
+
+function clean(s) {
+  return decode(s).replace(/<[^>]+>/g, '').trim()
 }
 
 function tag(block, name) {
@@ -23,17 +32,30 @@ function tag(block, name) {
   return m ? m[1] : ''
 }
 
+function image(b) {
+  let m =
+    b.match(/<media:thumbnail[^>]*url="([^"]+)"/) ||
+    b.match(/<media:content[^>]*medium="image"[^>]*url="([^"]+)"/) ||
+    b.match(/<media:content[^>]*url="([^"]+)"[^>]*medium="image"/) ||
+    b.match(/<enclosure[^>]*url="([^"]+)"[^>]*type="image/)
+  if (!m) m = decode(b).match(/<img[^>]+src="([^"]+)"/)
+  return m ? m[1].replace(/&amp;/g, '&') : ''
+}
+
+function link(b) {
+  const a = b.match(/<link[^>]*rel="alternate"[^>]*href="([^"]+)"/) || b.match(/<link[^>]*href="([^"]+)"/)
+  return a ? a[1] : clean(tag(b, 'link'))
+}
+
 function parse(xml) {
-  const out = []
-  for (const block of xml.match(/<item[ >][\s\S]*?<\/item>/g) || []) {
-    out.push({
-      title: clean(tag(block, 'title')),
-      link: clean(tag(block, 'link')),
-      date: clean(tag(block, 'pubDate')),
-      source: clean(tag(block, 'source')),
-    })
-  }
-  return out
+  const blocks = xml.match(/<item[ >][\s\S]*?<\/item>/g) || xml.match(/<entry[ >][\s\S]*?<\/entry>/g) || []
+  return blocks.map((b) => ({
+    title: clean(tag(b, 'title')),
+    link: link(b),
+    date: clean(tag(b, 'pubDate') || tag(b, 'published')),
+    source: clean(tag(b, 'source')),
+    image: image(b),
+  }))
 }
 
 function googleUrl(q, lang) {
@@ -54,7 +76,7 @@ export default async function handler(req, res) {
     if (!r.ok) throw new Error('HTTP ' + r.status)
     const items = parse(await r.text()).slice(0, 25)
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600')
-    res.status(200).json({ source: src, items })
+    res.status(200).json({ source: src, kind: src.startsWith('yt') ? 'video' : 'news', items })
   } catch (e) {
     res.status(502).json({ error: String(e.message || e) })
   }
