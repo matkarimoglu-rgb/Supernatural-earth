@@ -5,6 +5,7 @@ import App from './App'
 import './index.css'
 import './map.css'
 import './apple.css'
+import './live.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
