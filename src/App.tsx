@@ -136,7 +136,7 @@ export default function App() {
 
       <div className={'app' + (infoOpen ? '' : ' closed')}>
         <header className="glass top">
-          <div className="logo">OBSIDIAN</div>
+          <div className="logo">HASTINAKOG</div>
           <input
             className="search"
             placeholder="Страна, город или координаты (41.3, 69.2) и Enter"
