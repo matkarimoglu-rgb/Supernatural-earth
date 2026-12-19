@@ -26,6 +26,11 @@ const MODULES: [string, string][] = [
 ]
 const MAP_MODULES = ['COMMAND CENTER', 'LIVE MAP', 'AIR TRAFFIC', 'TRAVELER', 'NATURAL EVENTS']
 
+const AIRPORTS: [string, string][] = [
+  ['UTTT', 'Ташкент'], ['UUEE', 'Шереметьево'], ['LTFM', 'Стамбул'],
+  ['OMDB', 'Дубай'], ['EGLL', 'Лондон'], ['KJFK', 'Нью-Йорк'],
+]
+
 const WX: [number, string][] = [
   [0, 'Ясно'], [1, 'Преимущественно ясно'], [2, 'Переменная облачность'], [3, 'Пасмурно'],
   [45, 'Туман'], [48, 'Туман'], [51, 'Морось'], [53, 'Морось'], [55, 'Морось'],
@@ -34,6 +39,7 @@ const WX: [number, string][] = [
   [95, 'Гроза'], [96, 'Гроза с градом'], [99, 'Гроза с градом'],
 ]
 const wxText = (c: number) => WX.find((w) => w[0] === c)?.[1] ?? 'Код ' + c
+const hm = (sec: number) => new Date(sec * 1000).toISOString().slice(11, 16)
 
 function km(aLat: number, aLng: number, bLat: number, bLng: number) {
   const r = Math.PI / 180
@@ -62,6 +68,11 @@ export default function App() {
   const [place, setPlace] = useState<Place | null>(null)
   const [wx, setWx] = useState<any>(null)
   const [wxMsg, setWxMsg] = useState('')
+  const [infoOpen, setInfoOpen] = useState(true)
+  const [airport, setAirport] = useState('UTTT')
+  const [flDir, setFlDir] = useState<'arrival' | 'departure'>('arrival')
+  const [flights, setFlights] = useState<any[]>([])
+  const [flMsg, setFlMsg] = useState('')
   const bounds = useRef<Bounds | null>(null)
 
   useEffect(() => {
@@ -113,6 +124,36 @@ export default function App() {
     setResults(out.map((o) => o.result))
     if (out.some((o) => o.result.ok)) setLastUpdate(new Date().toISOString().slice(11, 19) + ' UTC')
     setLoading(false)
+  }
+
+  async function loadFlights(dir: 'arrival' | 'departure', code?: string) {
+    const ap = (code ?? airport).trim().toUpperCase()
+    if (!/^[A-Z]{4}$/.test(ap)) {
+      setFlMsg('Введите 4-буквенный код ICAO, например UTTT')
+      return
+    }
+    setAirport(ap)
+    setFlDir(dir)
+    setFlights([])
+    setFlMsg('Загрузка...')
+    const end = Math.floor(Date.now() / 1000)
+    const begin = end - 23 * 3600
+    try {
+      const r = await fetch(
+        'https://opensky-network.org/api/flights/' + dir + '?airport=' + ap + '&begin=' + begin + '&end=' + end
+      )
+      if (r.status === 404) {
+        setFlMsg('Рейсов не найдено (или такого кода аэропорта нет). Свежие рейсы могут появляться с задержкой.')
+        return
+      }
+      if (!r.ok) throw new Error('HTTP ' + r.status + (r.status === 429 ? ' (лимит запросов)' : ''))
+      const j: any[] = await r.json()
+      j.sort((a, b) => (dir === 'arrival' ? b.lastSeen - a.lastSeen : b.firstSeen - a.firstSeen))
+      setFlights(j.slice(0, 40))
+      setFlMsg('Найдено рейсов: ' + j.length + (j.length > 40 ? ' (показаны 40)' : ''))
+    } catch (e: any) {
+      setFlMsg('OpenSky: ошибка (' + (e.message === 'Failed to fetch' ? 'сеть, CORS или нужен вход' : e.message) + ')')
+    }
   }
 
   async function search() {
@@ -187,7 +228,7 @@ export default function App() {
         />
       </div>
 
-      <div className="app">
+      <div className={'app' + (infoOpen ? '' : ' closed')}>
         <header className="glass top">
           <div className="logo">OBSIDIAN</div>
           <input
@@ -232,121 +273,171 @@ export default function App() {
               </button>
             ))}
           </div>
+          {!infoOpen && (
+            <button className="chip infotoggle" onClick={() => setInfoOpen(true)}>ИНФОРМАЦИЯ</button>
+          )}
           {!MAP_MODULES.includes(active) && <div className="badge">{active}: модуль в разработке</div>}
           {searchMsg && <div className="searchmsg">{searchMsg}</div>}
           <div className="coords">{cursor ? `${cursor[1].toFixed(4)}, ${cursor[0].toFixed(4)}` : '—'}</div>
         </main>
 
-        <aside className="glass info">
-          {active === 'AIR TRAFFIC' && (
-            <>
-              <h2>АВИА-РЕЖИМ</h2>
-              {planes.length === 0 ? (
-                <p className="dim">Приблизьте нужный регион и нажмите UPDATE DATA. Запрос идёт по текущему виду карты (1–4 кредита из 400 в день).</p>
-              ) : (
-                <>
-                  <div className="stat">
-                    <div><b>{planes.length}</b>всего бортов</div>
-                    <div><b>{flying.length}</b>в воздухе</div>
-                    <div><b>{planes.length - flying.length}</b>на земле</div>
-                    <div><b>{maxSpeed}</b>макс. км/ч</div>
-                  </div>
-                  <h2>САМЫЕ ВЫСОКИЕ</h2>
-                  {topPlanes.map((f, i) => (
+        {infoOpen && (
+          <aside className="glass info">
+            <div className="infohead">
+              <span>ПАНЕЛЬ</span>
+              <button className="chip" onClick={() => setInfoOpen(false)}>Свернуть</button>
+            </div>
+
+            {active === 'AIR TRAFFIC' && (
+              <>
+                <h2>АВИА-РЕЖИМ</h2>
+                {planes.length === 0 ? (
+                  <p className="dim">Приблизьте нужный регион и нажмите UPDATE DATA. Запрос идёт по текущему виду карты (1–4 кредита из 400 в день).</p>
+                ) : (
+                  <>
+                    <div className="stat">
+                      <div><b>{planes.length}</b>всего бортов</div>
+                      <div><b>{flying.length}</b>в воздухе</div>
+                      <div><b>{planes.length - flying.length}</b>на земле</div>
+                      <div><b>{maxSpeed}</b>макс. км/ч</div>
+                    </div>
+                    <h2>САМЫЕ ВЫСОКИЕ</h2>
+                    {topPlanes.map((f, i) => (
+                      <button
+                        key={i}
+                        className="item"
+                        onClick={() => {
+                          const c = f.geometry.coordinates
+                          setSelected(describe('planes', f.properties, c))
+                          setTarget({ lng: c[0], lat: c[1], zoom: 7, n: Date.now() })
+                        }}
+                      >
+                        {f.properties.callsign || f.properties.icao}
+                        <small>{Math.round(f.properties.alt)} м · {f.properties.speed ?? 'н/д'} км/ч · {f.properties.country}</small>
+                      </button>
+                    ))}
+                  </>
+                )}
+
+                <h2>РЕЙСЫ ПО АЭРОПОРТУ</h2>
+                <div className="chips">
+                  {AIRPORTS.map(([code, name]) => (
                     <button
-                      key={i}
-                      className="item"
-                      onClick={() => {
-                        const c = f.geometry.coordinates
-                        setSelected(describe('planes', f.properties, c))
-                        setTarget({ lng: c[0], lat: c[1], zoom: 7, n: Date.now() })
-                      }}
+                      key={code}
+                      className={'chip' + (airport === code ? ' on' : '')}
+                      title={name}
+                      onClick={() => setAirport(code)}
                     >
-                      {f.properties.callsign || f.properties.icao}
-                      <small>{Math.round(f.properties.alt)} м · {f.properties.speed ?? 'н/д'} км/ч · {f.properties.country}</small>
+                      {code}
                     </button>
                   ))}
-                </>
-              )}
-            </>
-          )}
+                </div>
+                <input
+                  className="input"
+                  maxLength={4}
+                  value={airport}
+                  placeholder="Код ICAO, например UTTT"
+                  onChange={(e) => setAirport(e.target.value)}
+                />
+                <div className="chips">
+                  <button className={'chip' + (flDir === 'arrival' ? ' on' : '')} onClick={() => loadFlights('arrival')}>Прибытия</button>
+                  <button className={'chip' + (flDir === 'departure' ? ' on' : '')} onClick={() => loadFlights('departure')}>Вылеты</button>
+                </div>
+                {flMsg && <p className={flMsg.includes('ошибка') ? 'err' : 'dim'}>{flMsg}</p>}
+                {flights.map((f, i) => (
+                  <div key={i} className="item">
+                    {(f.callsign || '').trim() || f.icao24}
+                    <small>
+                      {f.estDepartureAirport || 'н/д'} → {f.estArrivalAirport || 'н/д'}
+                    </small>
+                    <small>
+                      вылет {hm(f.firstSeen)} · прибытие {hm(f.lastSeen)} UTC
+                    </small>
+                  </div>
+                ))}
+                {flights.length > 0 && (
+                  <p className="dim">Источник: OpenSky Network. Время по сигналам самолётов, не расписание авиакомпаний.</p>
+                )}
+              </>
+            )}
 
-          {active === 'TRAVELER' && (
-            <>
-              <h2>РЕЖИМ ПУТЕШЕСТВЕННИКА</h2>
-              {!place ? (
-                <p className="dim">Введите город или страну в поиске сверху и нажмите Enter. Либо используйте центр карты.</p>
-              ) : (
-                <p><b>{place.name}</b></p>
-              )}
-              <button className="item" onClick={centerPlace}>Взять центр карты<small>показать погоду для текущего вида</small></button>
-              {wxMsg && <p className={wxMsg.includes('ошибка') ? 'err' : 'dim'}>{wxMsg}</p>}
-              {wx && (
-                <>
-                  <h2>ПОГОДА СЕЙЧАС</h2>
-                  <div className="row"><span>Состояние</span><b>{wxText(wx.current.weather_code)}</b></div>
-                  <div className="row"><span>Температура</span><b>{wx.current.temperature_2m}° (ощущ. {wx.current.apparent_temperature}°)</b></div>
-                  <div className="row"><span>Ветер</span><b>{wx.current.wind_speed_10m} км/ч</b></div>
-                  <div className="row"><span>Влажность</span><b>{wx.current.relative_humidity_2m}%</b></div>
-                  <div className="row"><span>Осадки</span><b>{wx.current.precipitation} мм</b></div>
-                  <div className="row"><span>Местное время</span><b>{String(wx.current.time).replace('T', ' ')}</b></div>
-                  <h2>ПРОГНОЗ</h2>
-                  {wx.daily.time.map((d: string, i: number) => (
-                    <div key={d} className="row">
-                      <span>{d}</span>
-                      <b>{wx.daily.temperature_2m_min[i]}…{wx.daily.temperature_2m_max[i]}° · дождь {wx.daily.precipitation_probability_max[i] ?? 0}%</b>
-                    </div>
-                  ))}
-                  <p className="dim">Источник: Open-Meteo</p>
-                </>
-              )}
-              {place && (
-                <>
-                  <h2>РЯДОМ (500 КМ)</h2>
-                  {(data.quakes || data.events) ? (
-                    near.length ? near.slice(0, 6).map((n, i) => (
-                      <div key={i} className="row"><span>{n.text}</span><b>{Math.round(n.d)} км</b></div>
-                    )) : <p className="dim">Событий не найдено среди загруженных данных.</p>
-                  ) : (
-                    <p className="dim">Нажмите UPDATE DATA, чтобы загрузить землетрясения и природные события.</p>
-                  )}
-                </>
-              )}
-            </>
-          )}
+            {active === 'TRAVELER' && (
+              <>
+                <h2>РЕЖИМ ПУТЕШЕСТВЕННИКА</h2>
+                {!place ? (
+                  <p className="dim">Введите город или страну в поиске сверху и нажмите Enter. Либо используйте центр карты.</p>
+                ) : (
+                  <p><b>{place.name}</b></p>
+                )}
+                <button className="item" onClick={centerPlace}>Взять центр карты<small>показать погоду для текущего вида</small></button>
+                {wxMsg && <p className={wxMsg.includes('ошибка') ? 'err' : 'dim'}>{wxMsg}</p>}
+                {wx && (
+                  <>
+                    <h2>ПОГОДА СЕЙЧАС</h2>
+                    <div className="row"><span>Состояние</span><b>{wxText(wx.current.weather_code)}</b></div>
+                    <div className="row"><span>Температура</span><b>{wx.current.temperature_2m}° (ощущ. {wx.current.apparent_temperature}°)</b></div>
+                    <div className="row"><span>Ветер</span><b>{wx.current.wind_speed_10m} км/ч</b></div>
+                    <div className="row"><span>Влажность</span><b>{wx.current.relative_humidity_2m}%</b></div>
+                    <div className="row"><span>Осадки</span><b>{wx.current.precipitation} мм</b></div>
+                    <div className="row"><span>Местное время</span><b>{String(wx.current.time).replace('T', ' ')}</b></div>
+                    <h2>ПРОГНОЗ</h2>
+                    {wx.daily.time.map((d: string, i: number) => (
+                      <div key={d} className="row">
+                        <span>{d}</span>
+                        <b>{wx.daily.temperature_2m_min[i]}…{wx.daily.temperature_2m_max[i]}° · дождь {wx.daily.precipitation_probability_max[i] ?? 0}%</b>
+                      </div>
+                    ))}
+                    <p className="dim">Источник: Open-Meteo</p>
+                  </>
+                )}
+                {place && (
+                  <>
+                    <h2>РЯДОМ (500 КМ)</h2>
+                    {(data.quakes || data.events) ? (
+                      near.length ? near.slice(0, 6).map((n, i) => (
+                        <div key={i} className="row"><span>{n.text}</span><b>{Math.round(n.d)} км</b></div>
+                      )) : <p className="dim">Событий не найдено среди загруженных данных.</p>
+                    ) : (
+                      <p className="dim">Нажмите UPDATE DATA, чтобы загрузить землетрясения и природные события.</p>
+                    )}
+                  </>
+                )}
+              </>
+            )}
 
-          {active !== 'AIR TRAFFIC' && active !== 'TRAVELER' && (
-            <>
-              <h2>ИНФОРМАЦИЯ</h2>
-              {!selected && (
-                <p className="dim">Объект не выбран. Включите слои, нажмите UPDATE DATA и выберите точку на карте.</p>
-              )}
-            </>
-          )}
+            {active !== 'AIR TRAFFIC' && active !== 'TRAVELER' && (
+              <>
+                <h2>ИНФОРМАЦИЯ</h2>
+                {!selected && (
+                  <p className="dim">Объект не выбран. Включите слои, нажмите UPDATE DATA и выберите точку на карте.</p>
+                )}
+              </>
+            )}
 
-          {selected && (
-            <>
-              <h2>ОБЪЕКТ</h2>
-              <p><b>{selected.title}</b></p>
-              {selected.rows.map(([k, v]) => (
-                <p key={k} className="dim">{k}: {v}</p>
-              ))}
-              {selected.url && (
-                <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">Источник события</a></p>
-              )}
-            </>
-          )}
+            {selected && (
+              <>
+                <h2>ОБЪЕКТ</h2>
+                <p><b>{selected.title}</b></p>
+                {selected.rows.map(([k, v]) => (
+                  <p key={k} className="dim">{k}: {v}</p>
+                ))}
+                {selected.url && (
+                  <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">Источник события</a></p>
+                )}
+              </>
+            )}
 
-          <h2>ИСТОЧНИКИ</h2>
-          <p className="dim">Последнее обновление: {lastUpdate}</p>
-          {results.map((r) => (
-            <p key={r.id} className={r.ok ? 'dim' : 'err'}>
-              {r.name}: {r.message} ({r.ms} мс)
-            </p>
-          ))}
-          <h2>ХРАНИЛИЩЕ</h2>
-          <p className="dim">Облако не подключено. После обновления страницы данные сбрасываются. Это следующий шаг.</p>
-        </aside>
+            <h2>ИСТОЧНИКИ</h2>
+            <p className="dim">Последнее обновление: {lastUpdate}</p>
+            {results.map((r) => (
+              <p key={r.id} className={r.ok ? 'dim' : 'err'}>
+                {r.name}: {r.message} ({r.ms} мс)
+              </p>
+            ))}
+            <h2>ХРАНИЛИЩЕ</h2>
+            <p className="dim">Облако не подключено. После обновления страницы данные сбрасываются. Это следующий шаг.</p>
+          </aside>
+        )}
       </div>
     </>
   )
