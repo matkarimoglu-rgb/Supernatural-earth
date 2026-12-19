@@ -31,3 +31,5 @@
   .nav { white-space: nowrap; }
   .top .utc { display: none; }
 }
+.err { color: #ff8a8a; margin-top: 6px; font-size: 13px; }
+.ctrl { flex-wrap: wrap; max-width: 70%; }
