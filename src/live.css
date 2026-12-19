@@ -1,0 +1,14 @@
+.thumb {
+  display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover;
+  border-radius: 14px; margin-bottom: 8px; background: rgba(255, 255, 255, 0.06);
+}
+.livebadge {
+  position: absolute; left: 0; bottom: 40px; font-size: 12px; color: var(--accent);
+  background: var(--chip); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--line); border-radius: 14px; padding: 6px 10px; max-width: 70%;
+}
+.chip.live.on::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: #ff5d5d; margin-right: 6px; animation: pulse 1.2s infinite;
+}
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
