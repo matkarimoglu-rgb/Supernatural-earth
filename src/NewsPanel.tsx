@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 
-const SRC: [string, string][] = [
-  ['google', 'Google News'],
-  ['bbc', 'BBC World'],
-  ['bbcru', 'BBC Русская'],
-  ['cnn', 'CNN'],
-  ['aljazeera', 'Al Jazeera'],
+const NEWS: [string, string][] = [
+  ['google', 'Google News'], ['bbc', 'BBC World'], ['bbcru', 'BBC Русская'],
+  ['cnn', 'CNN'], ['aljazeera', 'Al Jazeera'],
+]
+const VIDEO: [string, string][] = [
+  ['ytbbc', 'BBC News'], ['ytaj', 'Al Jazeera'], ['ytdw', 'DW News'],
+  ['ytcnn', 'CNN'], ['ytsky', 'Sky News'],
 ]
 
 const fmt = (s: string) => {
@@ -14,6 +15,7 @@ const fmt = (s: string) => {
 }
 
 export default function NewsPanel() {
+  const [mode, setMode] = useState<'news' | 'video'>('news')
   const [src, setSrc] = useState('google')
   const [q, setQ] = useState('')
   const [lang, setLang] = useState('ru')
@@ -24,9 +26,7 @@ export default function NewsPanel() {
     setMsg('Загрузка...')
     setItems([])
     try {
-      const url =
-        '/api/news?src=' + s + '&q=' + encodeURIComponent(query) + '&lang=' + l
-      const r = await fetch(url)
+      const r = await fetch('/api/news?src=' + s + '&q=' + encodeURIComponent(query) + '&lang=' + l)
       let j: any
       try {
         j = await r.json()
@@ -45,11 +45,27 @@ export default function NewsPanel() {
     load('google', '', 'ru')
   }, [])
 
+  const list = mode === 'news' ? NEWS : VIDEO
+
   return (
     <>
       <h2>МИРОВЫЕ СОБЫТИЯ</h2>
       <div className="chips">
-        {SRC.map(([id, name]) => (
+        <button
+          className={'chip' + (mode === 'news' ? ' on' : '')}
+          onClick={() => { setMode('news'); setSrc('google'); load('google', q, lang) }}
+        >
+          Новости
+        </button>
+        <button
+          className={'chip' + (mode === 'video' ? ' on' : '')}
+          onClick={() => { setMode('video'); setSrc('ytbbc'); load('ytbbc', q, lang) }}
+        >
+          Видео
+        </button>
+      </div>
+      <div className="chips">
+        {list.map(([id, name]) => (
           <button
             key={id}
             className={'chip' + (src === id ? ' on' : '')}
@@ -79,12 +95,25 @@ export default function NewsPanel() {
       {msg && <p className={msg.includes('ошибка') ? 'err' : 'dim'}>{msg}</p>}
       {items.map((a, i) => (
         <a key={i} className="item" href={a.link} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+          {a.image && (
+            <img
+              className="thumb"
+              src={a.image}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')}
+            />
+          )}
           {a.title}
-          <small>{a.source ? a.source + ' · ' : ''}{fmt(a.date)}</small>
+          <small>
+            {mode === 'video' ? 'Видео на YouTube · ' : ''}
+            {a.source ? a.source + ' · ' : ''}
+            {fmt(a.date)}
+          </small>
         </a>
       ))}
       <p className="dim">
-        Показаны только заголовки и ссылки на оригиналы. Достоверность не проверяется: сверяйте несколько независимых источников.
+        Заголовки, превью и ссылки на оригиналы. Google News картинок не отдаёт. Достоверность не проверяется.
       </p>
     </>
   )
