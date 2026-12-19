@@ -2,55 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import MapView from './MapView'
 import Icon from './icons'
 import Sky from './sky'
+import AirPanel from './AirPanel'
+import TravelerPanel from './TravelerPanel'
+import { MODULES, MAP_MODULES, Place } from './lib'
 import { LAYERS, runSource, describe, Result, Sel, Bounds, FC } from './sources'
-
-const MODULES: [string, string][] = [
-  ['COMMAND CENTER', 'Центр управления'],
-  ['LIVE MAP', 'Живая карта'],
-  ['AIR TRAFFIC', 'Авиа-режим'],
-  ['TRAVELER', 'Режим путешественника'],
-  ['MARITIME', 'Морской транспорт'],
-  ['LAND TRANSPORT', 'Наземный транспорт'],
-  ['WEATHER', 'Погода'],
-  ['SATELLITE', 'Спутник'],
-  ['NATURAL EVENTS', 'Природные события'],
-  ['WORLD EVENTS', 'События мира'],
-  ['CITY INTELLIGENCE', 'Города'],
-  ['TIME MACHINE', 'Машина времени'],
-  ['INVESTIGATION', 'Расследования'],
-  ['DOSSIER', 'Досье'],
-  ['WATCHLIST', 'Списки наблюдения'],
-  ['DATA VAULT', 'Хранилище данных'],
-  ['REPORTS', 'Отчёты'],
-  ['AI ASSISTANT', 'ИИ-помощник'],
-  ['SYSTEM SETTINGS', 'Настройки'],
-]
-const MAP_MODULES = ['COMMAND CENTER', 'LIVE MAP', 'AIR TRAFFIC', 'TRAVELER', 'NATURAL EVENTS']
-
-const AIRPORTS: [string, string][] = [
-  ['UTTT', 'Ташкент'], ['UUEE', 'Шереметьево'], ['LTFM', 'Стамбул'],
-  ['OMDB', 'Дубай'], ['EGLL', 'Лондон'], ['KJFK', 'Нью-Йорк'],
-]
-
-const WX: [number, string][] = [
-  [0, 'Ясно'], [1, 'Преимущественно ясно'], [2, 'Переменная облачность'], [3, 'Пасмурно'],
-  [45, 'Туман'], [48, 'Туман'], [51, 'Морось'], [53, 'Морось'], [55, 'Морось'],
-  [61, 'Дождь'], [63, 'Дождь'], [65, 'Сильный дождь'], [71, 'Снег'], [73, 'Снег'], [75, 'Сильный снег'],
-  [80, 'Ливни'], [81, 'Ливни'], [82, 'Сильные ливни'], [85, 'Снегопад'], [86, 'Снегопад'],
-  [95, 'Гроза'], [96, 'Гроза с градом'], [99, 'Гроза с градом'],
-]
-const wxText = (c: number) => WX.find((w) => w[0] === c)?.[1] ?? 'Код ' + c
-const hm = (sec: number) => new Date(sec * 1000).toISOString().slice(11, 16)
-
-function km(aLat: number, aLng: number, bLat: number, bLng: number) {
-  const r = Math.PI / 180
-  const dLat = (bLat - aLat) * r
-  const dLng = (bLng - aLng) * r
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLng / 2) ** 2
-  return 6371 * 2 * Math.asin(Math.sqrt(h))
-}
-
-type Place = { name: string; lat: number; lng: number }
 
 export default function App() {
   const [active, setActive] = useState('COMMAND CENTER')
@@ -67,13 +22,7 @@ export default function App() {
   const [target, setTarget] = useState<any>(null)
   const [loading, setLoading] = useState(false)
   const [place, setPlace] = useState<Place | null>(null)
-  const [wx, setWx] = useState<any>(null)
-  const [wxMsg, setWxMsg] = useState('')
   const [infoOpen, setInfoOpen] = useState(true)
-  const [airport, setAirport] = useState('UTTT')
-  const [flDir, setFlDir] = useState<'arrival' | 'departure'>('arrival')
-  const [flights, setFlights] = useState<any[]>([])
-  const [flMsg, setFlMsg] = useState('')
   const [skyPos, setSkyPos] = useState({ lat: 41.3, lng: 64.5 })
   const bounds = useRef<Bounds | null>(null)
 
@@ -81,30 +30,6 @@ export default function App() {
     const t = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(t)
   }, [])
-
-  useEffect(() => {
-    if (active !== 'TRAVELER' || !place) return
-    let stop = false
-    setWx(null)
-    setWxMsg('Загрузка погоды...')
-    const url =
-      'https://api.open-meteo.com/v1/forecast?latitude=' + place.lat + '&longitude=' + place.lng +
-      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m' +
-      '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
-      '&timezone=auto&forecast_days=3&wind_speed_unit=kmh'
-    fetch(url)
-      .then((r) => {
-        if (!r.ok) throw new Error('HTTP ' + r.status)
-        return r.json()
-      })
-      .then((j) => {
-        if (!stop) { setWx(j); setWxMsg('') }
-      })
-      .catch((e) => {
-        if (!stop) setWxMsg('Open-Meteo: ошибка (' + e.message + ')')
-      })
-    return () => { stop = true }
-  }, [active, place])
 
   function openModule(m: string) {
     setActive(m)
@@ -128,15 +53,163 @@ export default function App() {
     setLoading(false)
   }
 
-  async function loadFlights(dir: 'arrival' | 'departure', code?: string) {
-    const ap = (code ?? airport).trim().toUpperCase()
-    if (!/^[A-Z]{4}$/.test(ap)) {
-      setFlMsg('Введите 4-буквенный код ICAO, например UTTT')
+  async function search() {
+    const q = query.trim()
+    if (!q) return
+    setSearchMsg('Поиск...')
+    const m = q.match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/)
+    if (m) {
+      setTarget({ lat: +m[1], lng: +m[2], zoom: 8, n: Date.now() })
+      setPlace({ name: 'Координаты ' + m[1] + ', ' + m[2], lat: +m[1], lng: +m[2] })
+      setSearchMsg('Координаты: ' + m[1] + ', ' + m[2])
       return
     }
-    setAirport(ap)
-    setFlDir(dir)
-    setFlights([])
-    setFlMsg('Загрузка...')
-    const end = Math.floor(Date.now() / 1000)
-    const begin = end - 23 *
+    try {
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q))
+      const res = await r.json()
+      if (!res.length) return setSearchMsg('Ничего не найдено')
+      const bb = res[0].boundingbox
+      const z = bb ? Math.max(3, Math.min(12, 9 - Math.log2(Math.abs(+bb[1] - +bb[0]) + 0.01))) : 8
+      setTarget({ lat: +res[0].lat, lng: +res[0].lon, zoom: z, n: Date.now() })
+      setPlace({ name: res[0].display_name, lat: +res[0].lat, lng: +res[0].lon })
+      setSearchMsg(res[0].display_name)
+    } catch {
+      setSearchMsg('Ошибка поиска')
+    }
+  }
+
+  function centerPlace() {
+    const b = bounds.current
+    if (!b) return
+    const lat = (b.lamin + b.lamax) / 2
+    const lng = (b.lomin + b.lomax) / 2
+    setPlace({ name: 'Центр карты ' + lat.toFixed(2) + ', ' + lng.toFixed(2), lat, lng })
+  }
+
+  function pickPlane(f: any) {
+    const c = f.geometry.coordinates
+    setSelected(describe('planes', f.properties, c))
+    setTarget({ lng: c[0], lat: c[1], zoom: 7, n: Date.now() })
+  }
+
+  const okCount = results.filter((r) => r.ok).length
+  const planes = (data.planes?.features ?? []) as any[]
+
+  return (
+    <>
+      <Sky lat={skyPos.lat} lng={skyPos.lng} />
+      <div className="mapbg">
+        <MapView
+          globe={globe}
+          data={data}
+          vis={vis}
+          target={target}
+          onSelect={setSelected}
+          onCursor={(lng, lat) => setCursor([lng, lat])}
+          onBounds={(b) => {
+            bounds.current = b
+            setSkyPos({ lat: (b.lamin + b.lamax) / 2, lng: (b.lomin + b.lomax) / 2 })
+          }}
+        />
+      </div>
+
+      <div className={'app' + (infoOpen ? '' : ' closed')}>
+        <header className="glass top">
+          <div className="logo">OBSIDIAN</div>
+          <input
+            className="search"
+            placeholder="Страна, город или координаты (41.3, 69.2) и Enter"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && search()}
+          />
+          <div className="utc">UTC {now.toISOString().slice(11, 19)}</div>
+          <div className="utc">Источников: {okCount}</div>
+          <button className="btn" onClick={updateData} disabled={loading}>
+            {loading ? 'UPDATING...' : 'UPDATE DATA'}
+          </button>
+        </header>
+
+        <nav className="glass side">
+          {MODULES.map(([id, ru]) => (
+            <button
+              key={id}
+              title={ru}
+              className={'nav' + (id === active ? ' on' : '')}
+              onClick={() => openModule(id)}
+            >
+              <Icon name={id} />
+              <span>{id}</span>
+            </button>
+          ))}
+        </nav>
+
+        <main className="stage">
+          <div className="ctrl">
+            <button className={'chip' + (globe ? ' on' : '')} onClick={() => setGlobe(true)}>3D</button>
+            <button className={'chip' + (!globe ? ' on' : '')} onClick={() => setGlobe(false)}>2D</button>
+            {LAYERS.map((l) => (
+              <button
+                key={l.id}
+                className={'chip' + (vis[l.id] ? ' on' : '')}
+                onClick={() => setVis({ ...vis, [l.id]: !vis[l.id] })}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+          {!infoOpen && (
+            <button className="chip infotoggle" onClick={() => setInfoOpen(true)}>ИНФОРМАЦИЯ</button>
+          )}
+          {!MAP_MODULES.includes(active) && <div className="badge">{active}: модуль в разработке</div>}
+          {searchMsg && <div className="searchmsg">{searchMsg}</div>}
+          <div className="coords">{cursor ? `${cursor[1].toFixed(4)}, ${cursor[0].toFixed(4)}` : '—'}</div>
+        </main>
+
+        {infoOpen && (
+          <aside className="glass info">
+            <div className="infohead">
+              <span>ПАНЕЛЬ</span>
+              <button className="chip" onClick={() => setInfoOpen(false)}>Свернуть</button>
+            </div>
+
+            {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={pickPlane} />}
+            {active === 'TRAVELER' && <TravelerPanel place={place} data={data} onCenter={centerPlace} />}
+
+            {active !== 'AIR TRAFFIC' && active !== 'TRAVELER' && (
+              <>
+                <h2>ИНФОРМАЦИЯ</h2>
+                {!selected && (
+                  <p className="dim">Объект не выбран. Включите слои, нажмите UPDATE DATA и выберите точку на карте.</p>
+                )}
+              </>
+            )}
+
+            {selected && (
+              <>
+                <h2>ОБЪЕКТ</h2>
+                <p><b>{selected.title}</b></p>
+                {selected.rows.map(([k, v]) => (
+                  <p key={k} className="dim">{k}: {v}</p>
+                ))}
+                {selected.url && (
+                  <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">Источник события</a></p>
+                )}
+              </>
+            )}
+
+            <h2>ИСТОЧНИКИ</h2>
+            <p className="dim">Последнее обновление: {lastUpdate}</p>
+            {results.map((r) => (
+              <p key={r.id} className={r.ok ? 'dim' : 'err'}>
+                {r.name}: {r.message} ({r.ms} мс)
+              </p>
+            ))}
+            <h2>ХРАНИЛИЩЕ</h2>
+            <p className="dim">Облако не подключено. После обновления страницы данные сбрасываются. Это следующий шаг.</p>
+          </aside>
+        )}
+      </div>
+    </>
+  )
+}
