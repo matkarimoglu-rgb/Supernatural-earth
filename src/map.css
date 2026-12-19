@@ -1,0 +1,33 @@
+.map { grid-area: map; position: relative; overflow: hidden; display: block; }
+.mapview { position: absolute; inset: 0; }
+.ctrl { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; z-index: 2; }
+.chip {
+  background: rgba(20, 24, 30, 0.7); backdrop-filter: blur(10px);
+  color: var(--dim); border: 1px solid var(--line); border-radius: 10px;
+  padding: 7px 12px; cursor: pointer; font-size: 12px;
+}
+.chip.on { color: var(--accent); border-color: var(--accent); }
+.badge, .searchmsg, .coords {
+  position: absolute; z-index: 2; font-size: 12px; color: var(--dim);
+  background: rgba(20, 24, 30, 0.7); backdrop-filter: blur(10px);
+  border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px;
+}
+.badge { top: 12px; right: 12px; color: var(--accent); }
+.searchmsg { bottom: 12px; left: 12px; max-width: 60%; }
+.coords { bottom: 12px; right: 60px; font-variant-numeric: tabular-nums; }
+.info { grid-area: info; padding: 16px; overflow-y: auto; }
+.info h2 { font-size: 13px; letter-spacing: 0.15em; color: var(--accent); margin-bottom: 10px; }
+.info p { margin-top: 6px; font-size: 14px; }
+.info a { color: var(--accent); }
+.dim { color: var(--dim); }
+@media (max-width: 800px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: 56px 1fr auto auto;
+    grid-template-areas: "top" "map" "info" "side";
+  }
+  .map { min-height: 55vh; }
+  .side { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+  .nav { white-space: nowrap; }
+  .top .utc { display: none; }
+}
