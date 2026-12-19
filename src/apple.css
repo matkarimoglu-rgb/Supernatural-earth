@@ -1,0 +1,17 @@
+:root { --r-panel: 26px; --r-ctl: 14px; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif; }
+.glass { border-radius: var(--r-panel); }
+.chip, .btn, .search, .input, .item, .nav, .badge, .searchmsg, .coords { border-radius: var(--r-ctl); }
+.stat div { border-radius: 14px; }
+.input[type="date"] { text-transform: none; color-scheme: dark; }
+.mapbg::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(circle at 42% 34%, rgba(255, 255, 255, 0.1), transparent 38%);
+}
+@supports (corner-shape: squircle) {
+  .glass, .chip, .btn, .search, .input, .item, .nav, .badge, .searchmsg, .coords, .stat div {
+    corner-shape: squircle;
+  }
+  .glass { border-radius: 36px; }
+  .chip, .btn, .search, .input, .item, .nav, .badge, .searchmsg, .coords { border-radius: 20px; }
+}
