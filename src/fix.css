@@ -32,3 +32,36 @@
   background: rgba(40, 43, 48, 0.82); border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 12px; padding: 6px 10px;
 }
+/* Кнопки 3D/2D и фильтры: отступ, чтобы не слипались */
+.ctrl { top: 62px !important; gap: 10px !important; row-gap: 10px !important; }
+.ctrl .chip { margin: 0; }
+
+/* Масштаб, высота экрана, место и координаты — наверху под поиском */
+.topinfo {
+  position: absolute; top: 82px; left: 254px; right: 330px; z-index: 3;
+  display: flex; gap: 10px; flex-wrap: wrap; pointer-events: none;
+}
+.topinfo > div {
+  background: rgba(40, 43, 48, 0.82); border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px; padding: 5px 10px; font-size: 11px; color: #9aa2ab; white-space: nowrap;
+}
+.topinfo b { display: block; font-size: 13px; color: #f1f3f5; font-weight: 600; font-variant-numeric: tabular-nums; }
+.app.mini .topinfo { left: 98px; }
+.app.closed .topinfo { right: 12px; }
+
+/* 2D: вместо космоса тёмный размытый фон */
+.flatbg {
+  position: fixed; inset: 0; z-index: 0;
+  background: radial-gradient(ellipse at 50% 40%, #2b2f36, #0b0c0e 80%);
+}
+.flatbg::after {
+  content: ""; position: absolute; inset: 0;
+  backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
+  background: rgba(10, 11, 13, 0.35);
+}
+
+@media (max-width: 800px) {
+  .topinfo { top: 60px; left: 12px; right: 12px; }
+  .topinfo > div { font-size: 10px; padding: 4px 8px; }
+  .ctrl { top: 112px !important; }
+}
