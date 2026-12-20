@@ -12,17 +12,52 @@ type Props = {
   data: Record<string, FC>
   vis: Record<string, boolean>
   raster: Raster
+  point: { lat: number; lng: number } | null
   target: { lng: number; lat: number; zoom: number; n: number } | null
   onSelect: (s: Sel | null) => void
   onCursor: (lng: number, lat: number) => void
   onBounds: (b: Bounds) => void
+  onPoint: (lng: number, lat: number) => void
 }
 
 const STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+const ICON: Record<string, string> = { planes: 'plane', ships: 'ship', trains: 'train' }
+const COLOR: Record<string, string> = { plane: '#f2f4f6', ship: '#9fe3d6', train: '#ffd166' }
+
+function makeIcon(kind: string): ImageData {
+  const s = 48
+  const cv = document.createElement('canvas')
+  cv.width = s
+  cv.height = s
+  const c = cv.getContext('2d')!
+  c.translate(s / 2, s / 2)
+  c.fillStyle = COLOR[kind]
+  c.strokeStyle = 'rgba(0,0,0,0.6)'
+  c.lineWidth = 2
+  c.lineJoin = 'round'
+  c.beginPath()
+  if (kind === 'plane') {
+    const pts = [[0, -20], [4, -6], [20, 4], [20, 9], [4, 5], [3, 14], [9, 18], [9, 21], [0, 19], [-9, 21], [-9, 18], [-3, 14], [-4, 5], [-20, 9], [-20, 4], [-4, -6]]
+    pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))
+    c.closePath()
+  } else if (kind === 'ship') {
+    c.moveTo(0, -21); c.lineTo(9, -6); c.lineTo(9, 18); c.lineTo(-9, 18); c.lineTo(-9, -6); c.closePath()
+  } else {
+    c.rect(-9, -15, 18, 30)
+  }
+  c.fill()
+  c.stroke()
+  if (kind === 'train') {
+    c.fillStyle = 'rgba(0,0,0,0.55)'
+    c.fillRect(-5, -10, 10, 7)
+  }
+  return c.getImageData(0, 0, s, s)
+}
 
 export default function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
+  const markerRef = useRef<maplibregl.Marker | null>(null)
   const readyRef = useRef(false)
   const rastUrl = useRef<string | null>(null)
   const p = useRef(props)
@@ -50,13 +85,7 @@ export default function MapView(props: Props) {
     if (map.getSource('rast')) map.removeSource('rast')
     rastUrl.current = url
     if (r) {
-      map.addSource('rast', {
-        type: 'raster',
-        tiles: [r.url],
-        tileSize: 256,
-        maxzoom: r.maxzoom,
-        attribution: 'NASA GIBS',
-      })
+      map.addSource('rast', { type: 'raster', tiles: [r.url], tileSize: 256, maxzoom: r.maxzoom, attribution: 'NASA GIBS' })
       map.addLayer({ id: 'rast', type: 'raster', source: 'rast', paint: { 'raster-opacity': 0.92 } }, LAYERS[0].id)
     }
   }
@@ -67,19 +96,34 @@ export default function MapView(props: Props) {
   }
 
   useEffect(() => {
-    const map = new maplibregl.Map({
-      container: box.current!,
-      style: STYLE,
-      center: [64.5, 41.3],
-      zoom: 2,
-    })
+    const map = new maplibregl.Map({ container: box.current!, style: STYLE, center: [64.5, 41.3], zoom: 2 })
     mapRef.current = map
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
 
     map.on('style.load', () => {
+      for (const k of ['plane', 'ship', 'train']) {
+        if (!map.hasImage(k)) map.addImage(k, makeIcon(k), { pixelRatio: 2 })
+      }
       for (const l of LAYERS) {
         map.addSource(l.id, { type: 'geojson', data: EMPTY as any })
-        map.addLayer({ id: l.id, type: 'circle', source: l.id, paint: l.paint })
+        const ic = ICON[l.id]
+        if (ic) {
+          map.addLayer({
+            id: l.id,
+            type: 'symbol',
+            source: l.id,
+            layout: {
+              'icon-image': ic,
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.75, 8, 1.15],
+              'icon-rotate': ['coalesce', ['get', 'track'], ['get', 'cog'], ['get', 'heading'], 0],
+              'icon-rotation-alignment': 'map',
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+            },
+          })
+        } else {
+          map.addLayer({ id: l.id, type: 'circle', source: l.id, paint: l.paint })
+        }
         map.on('click', l.id, (e) => {
           const f = e.features?.[0]
           if (!f) return
@@ -107,11 +151,17 @@ export default function MapView(props: Props) {
       sendBounds(map)
     })
 
+    map.on('click', (e) => {
+      const ids = LAYERS.map((l) => l.id).filter((id) => map.getLayer(id))
+      if (ids.length && map.queryRenderedFeatures(e.point, { layers: ids }).length) return
+      p.current.onPoint(e.lngLat.lng, e.lngLat.lat)
+    })
     map.on('moveend', () => sendBounds(map))
     map.on('mousemove', (e) => p.current.onCursor(e.lngLat.lng, e.lngLat.lat))
 
     return () => {
       readyRef.current = false
+      markerRef.current = null
       map.remove()
     }
   }, [])
@@ -120,12 +170,26 @@ export default function MapView(props: Props) {
   useEffect(applyRaster, [props.raster])
 
   useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    const pt = props.point
+    if (!pt) {
+      markerRef.current?.remove()
+      markerRef.current = null
+      return
+    }
+    if (!markerRef.current) {
+      const el = document.createElement('div')
+      el.className = 'pin'
+      markerRef.current = new maplibregl.Marker({ element: el }).setLngLat([pt.lng, pt.lat]).addTo(map)
+    } else {
+      markerRef.current.setLngLat([pt.lng, pt.lat])
+    }
+  }, [props.point?.lat, props.point?.lng])
+
+  useEffect(() => {
     if (props.target && mapRef.current) {
-      mapRef.current.flyTo({
-        center: [props.target.lng, props.target.lat],
-        zoom: props.target.zoom,
-        duration: 1800,
-      })
+      mapRef.current.flyTo({ center: [props.target.lng, props.target.lat], zoom: props.target.zoom, duration: 1800 })
     }
   }, [props.target])
 
