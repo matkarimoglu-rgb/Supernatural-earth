@@ -69,6 +69,7 @@ const PALETTES: Record<string, Pal> = {
   graphite: { bg: '#1b1d21', land: '#2a2d33', water: '#101418', line: 'rgba(200,205,212,0.45)', sky: '#2a2d33', horizon: '#4a4f57', fog: '#33373e' },
   hud: { bg: '#06121c', land: '#0c2233', water: '#031018', line: 'rgba(120,220,255,0.5)', sky: '#0a2536', horizon: '#1d5e7a', fog: '#0b2a3d' },
   atlas: { bg: '#17181a', land: '#2b2d30', water: '#0d0e10', line: 'rgba(255,255,255,0.7)', sky: '#0b0c0d', horizon: '#2b2e33', fog: '#15171a' },
+  spy: { bg: '#030506', land: '#081014', water: '#02060a', line: 'rgba(0,255,210,0.28)', sky: '#02080a', horizon: '#0b3a36', fog: '#03100f' },
 }
 
 const SKY_BASE: any = {
