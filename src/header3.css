@@ -1,0 +1,61 @@
+/* Цвета кнопок задаются темой. Меняется дизайн — меняются и кнопки, и показатели. */
+:root { --accent: #bfe3f7; --glow: rgba(191, 227, 247, 0.35); }
+body.theme-glass { --accent: #bfe3f7; --glow: rgba(191, 227, 247, 0.35); }
+body.theme-graphite { --accent: #dfe3e8; --glow: rgba(223, 227, 232, 0.3); }
+body.theme-hud { --accent: #7fe3ff; --glow: rgba(127, 227, 255, 0.45); }
+body.theme-atlas { --accent: #f2f2f2; --glow: rgba(255, 255, 255, 0.3); }
+body.theme-spy { --accent: #00ffd2; --glow: rgba(0, 255, 210, 0.5); }
+
+/* Одна рамка на всю шапку: строка управления и строка показателей внутри */
+.top {
+  position: relative !important; display: flex !important; flex-direction: column !important;
+  gap: 10px; padding: 12px 14px !important; height: auto !important; overflow: visible !important;
+}
+.toprow {
+  display: flex !important; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.toprow .logo { margin-right: 4px; }
+.toprow .search { flex: 1 1 240px; min-width: 160px; }
+.toprow select.small, .toprow .small {
+  flex: none; width: auto; max-width: 150px; height: 32px; font-size: 11px; padding: 4px 8px;
+}
+.toprow .utc { flex: none; font-size: 12px; }
+
+/* Светящиеся кнопки: UPDATE DATA, LIVE, интервал — одинаковые, цвет от темы */
+.glow {
+  font: inherit; font-size: 12px; letter-spacing: 0.08em; cursor: pointer; white-space: nowrap;
+  color: var(--accent); background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--accent); border-radius: 12px; padding: 8px 14px;
+  box-shadow: 0 0 10px var(--glow), inset 0 0 8px var(--glow);
+  transition: background 0.2s, box-shadow 0.2s;
+}
+.glow:hover { background: rgba(255, 255, 255, 0.12); box-shadow: 0 0 18px var(--glow); }
+.glow.on { background: rgba(255, 255, 255, 0.12); box-shadow: 0 0 20px var(--glow); }
+.glow:disabled { opacity: 0.55; cursor: wait; }
+.glow .dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff5d5d;
+  margin-right: 6px; vertical-align: middle; animation: pulse 1.2s infinite;
+}
+
+/* Показатели: в той же рамке, под строкой управления */
+.hstats { display: flex; gap: 8px; flex-wrap: wrap; }
+.hstat {
+  min-width: 120px; padding: 6px 12px; border-radius: 12px;
+  border: 1px solid var(--accent); background: rgba(255, 255, 255, 0.04);
+  box-shadow: 0 0 8px var(--glow);
+}
+.hstat span {
+  display: block; font-size: 10px; letter-spacing: 0.1em; color: var(--accent); opacity: 0.85;
+}
+.hstat b {
+  display: block; font-size: 13px; font-weight: 600; color: #f1f3f5; font-variant-numeric: tabular-nums;
+}
+.hplace b { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 800px) {
+  .top { padding: 8px 10px !important; }
+  .toprow .search { flex-basis: 100%; order: 1; }
+  .toprow .logo { order: 0; }
+  .hstat { min-width: 0; flex: 1 1 45%; }
+  .hplace b { max-width: none; }
+}
