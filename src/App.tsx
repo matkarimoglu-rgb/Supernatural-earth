@@ -10,11 +10,17 @@ import NewsPanel from './NewsPanel'
 import SoonPanel from './SoonPanel'
 import LivePanel from './LivePanel'
 import CommandPanel from './CommandPanel'
+import CityPanel from './CityPanel'
+import MoonPanel from './MoonPanel'
 import DossierPage from './DossierPage'
+import FlightCard from './flight'
+import { runPlanes } from './adsb'
+import { loadSats, propagateAll, Sat } from './satellites'
 import { MODULES, Place } from './lib'
-import { LAYERS, runSource, describe, advance, Result, Sel, Bounds, FC } from './sources'
+import { LAYERS, runSource, advance, describe, Result, Sel, Bounds, FC } from './sources'
 
 const SOON = ['DATA VAULT']
+const CHIPS = [...LAYERS.map((l) => ({ id: l.id, label: l.label })), { id: 'sats', label: 'Спутники' }]
 
 const TZS = [
   'UTC', 'Asia/Tashkent', 'Europe/Moscow', 'Europe/London', 'Europe/Berlin', 'Europe/Istanbul',
@@ -22,11 +28,8 @@ const TZS = [
   'Australia/Sydney', 'America/New_York', 'America/Chicago', 'America/Los_Angeles',
 ]
 const clock = (d: Date, tz: string) => {
-  try {
-    return d.toLocaleTimeString('ru-RU', { timeZone: tz, hour12: false })
-  } catch {
-    return d.toISOString().slice(11, 19)
-  }
+  try { return d.toLocaleTimeString('ru-RU', { timeZone: tz, hour12: false }) }
+  catch { return d.toISOString().slice(11, 19) }
 }
 
 const planeSpeed = (p: any) => (p.ground || p.speed == null ? null : p.speed)
@@ -40,10 +43,11 @@ export default function App() {
   const [now, setNow] = useState(new Date())
   const [tz, setTz] = useState('UTC')
   const [globe, setGlobe] = useState(true)
-  const [vis, setVis] = useState<Record<string, boolean>>({ quakes: true, events: true, planes: true, ships: true, trains: true })
+  const [vis, setVis] = useState<Record<string, boolean>>({ quakes: true, events: true, planes: true, ships: true, trains: true, sats: false })
   const [data, setData] = useState<Record<string, FC>>({})
   const [raster, setRaster] = useState<Raster>(null)
   const [results, setResults] = useState<Result[]>([])
+  const [satMsg, setSatMsg] = useState('')
   const [lastUpdate, setLastUpdate] = useState('нет данных')
   const [selected, setSelected] = useState<Sel | null>(null)
   const [cursor, setCursor] = useState<[number, number] | null>(null)
@@ -66,10 +70,28 @@ export default function App() {
     return () => clearInterval(t)
   }, [])
 
+  // Спутники: TLE грузятся один раз, положение пересчитывается каждые 2 секунды
+  useEffect(() => {
+    if (!vis.sats) return
+    let timer: any
+    let stop = false
+    setSatMsg('CelesTrak: загрузка орбит...')
+    loadSats()
+      .then((sats: Sat[]) => {
+        if (stop) return
+        setSatMsg('Спутников рассчитано: ' + sats.length + ' (CelesTrak, SGP4)')
+        const tick = () => setData((d) => ({ ...d, sats: propagateAll(sats, new Date()) }))
+        tick()
+        timer = setInterval(tick, 2000)
+      })
+      .catch((e) => { if (!stop) setSatMsg('CelesTrak: ошибка (' + e.message + ')') })
+    return () => { stop = true; clearInterval(timer) }
+  }, [vis.sats])
+
   function openModule(m: string) {
     setActive(m)
     setSelected(null)
-    if (m === 'COMMAND CENTER') setVis({ quakes: true, events: true, planes: true, ships: true, trains: true })
+    if (m === 'COMMAND CENTER') setVis({ quakes: true, events: true, planes: true, ships: true, trains: true, sats: true })
     else if (m === 'AIR TRAFFIC') setVis({ planes: true })
     else if (m === 'MARITIME') {
       setVis({ ships: true })
@@ -77,7 +99,7 @@ export default function App() {
     } else if (m === 'LAND TRANSPORT') {
       setVis({ trains: true })
       setTarget({ lat: 63.0, lng: 26.0, zoom: 4.6, n: Date.now() })
-    } else if (m === 'SATELLITE') setVis({})
+    } else if (m === 'SATELLITE') setVis({ sats: true })
     else if (m === 'TIME MACHINE') setVis({ quakes: true })
     else if (m === 'WEATHER' || m === 'NATURAL EVENTS') setVis({ quakes: true, events: true })
     else if (m === 'WORLD EVENTS') setVis({})
@@ -88,7 +110,9 @@ export default function App() {
     if (!ids.length || busy.current) return
     busy.current = true
     setLoading(true)
-    const out = await Promise.all(ids.map((id) => runSource(id, bounds.current)))
+    const out = await Promise.all(
+      ids.map((id) => (id === 'planes' ? runPlanes(bounds.current) : runSource(id, bounds.current)))
+    )
     const t = Date.now()
     out.forEach((o) => {
       if (o.data && (o.result.id === 'planes' || o.result.id === 'ships')) base.current[o.result.id] = { fc: o.data, at: t }
@@ -180,9 +204,7 @@ export default function App() {
   function centerPlace() {
     const b = bounds.current
     if (!b) return
-    const lat = (b.lamin + b.lamax) / 2
-    const lng = (b.lomin + b.lomax) / 2
-    choosePoint(lng, lat)
+    choosePoint((b.lomin + b.lomax) / 2, (b.lamin + b.lamax) / 2)
   }
 
   function pickFeature(layer: string, f: any) {
@@ -199,6 +221,7 @@ export default function App() {
   const okCount = results.filter((r) => r.ok).length
   const planes = (data.planes?.features ?? []) as any[]
   const isDossier = active === 'DOSSIER'
+  const icao = selected?.rows.find((r) => r[0] === 'ICAO24')?.[1]
 
   return (
     <>
@@ -243,23 +266,14 @@ export default function App() {
         </header>
 
         <nav className="glass side">
-          <button
-            className="nav navtoggle"
-            title={navMini ? 'Развернуть меню' : 'Свернуть меню'}
-            onClick={() => setNavMini(!navMini)}
-          >
+          <button className="nav navtoggle" title={navMini ? 'Развернуть меню' : 'Свернуть меню'} onClick={() => setNavMini(!navMini)}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
               <path d="M15 6l-6 6 6 6" />
             </svg>
             <span>СВЕРНУТЬ</span>
           </button>
           {MODULES.map(([id, ru]) => (
-            <button
-              key={id}
-              title={ru}
-              className={'nav' + (id === active ? ' on' : '')}
-              onClick={() => openModule(id)}
-            >
+            <button key={id} title={ru} className={'nav' + (id === active ? ' on' : '')} onClick={() => openModule(id)}>
               <Icon name={id} />
               <span>{id}</span>
             </button>
@@ -273,12 +287,8 @@ export default function App() {
             <div className="ctrl">
               <button className={'chip' + (globe ? ' on' : '')} onClick={() => setGlobe(true)}>3D</button>
               <button className={'chip' + (!globe ? ' on' : '')} onClick={() => setGlobe(false)}>2D</button>
-              {LAYERS.map((l) => (
-                <button
-                  key={l.id}
-                  className={'chip' + (vis[l.id] ? ' on' : '')}
-                  onClick={() => setVis({ ...vis, [l.id]: !vis[l.id] })}
-                >
+              {CHIPS.map((l) => (
+                <button key={l.id} className={'chip' + (vis[l.id] ? ' on' : '')} onClick={() => setVis({ ...vis, [l.id]: !vis[l.id] })}>
                   {l.label}
                 </button>
               ))}
@@ -289,9 +299,7 @@ export default function App() {
                 </button>
               )}
             </div>
-            {!infoOpen && (
-              <button className="chip infotoggle" onClick={() => setInfoOpen(true)}>ИНФОРМАЦИЯ</button>
-            )}
+            {!infoOpen && <button className="chip infotoggle" onClick={() => setInfoOpen(true)}>ИНФОРМАЦИЯ</button>}
             {SOON.includes(active) && <div className="badge">{active}: в разработке</div>}
             {live && (
               <div className="livebadge">
@@ -312,12 +320,8 @@ export default function App() {
 
             {active === 'COMMAND CENTER' && <CommandPanel place={place} data={data} />}
             {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={(f) => pickFeature('planes', f)} />}
-            {active === 'MARITIME' && (
-              <LivePanel kind="ships" items={(data.ships?.features ?? []) as any[]} onPick={pickFeature} />
-            )}
-            {active === 'LAND TRANSPORT' && (
-              <LivePanel kind="trains" items={(data.trains?.features ?? []) as any[]} onPick={pickFeature} />
-            )}
+            {active === 'MARITIME' && <LivePanel kind="ships" items={(data.ships?.features ?? []) as any[]} onPick={pickFeature} />}
+            {active === 'LAND TRANSPORT' && <LivePanel kind="trains" items={(data.trains?.features ?? []) as any[]} onPick={pickFeature} />}
             {active === 'WEATHER' && (
               <>
                 <p className="dim">Выберите точку: нажмите на карту или найдите город в поиске.</p>
@@ -329,6 +333,8 @@ export default function App() {
             )}
             {active === 'NATURAL EVENTS' && <EventsPanel data={data} onPick={pickFeature} />}
             {active === 'WORLD EVENTS' && <NewsPanel place={place} />}
+            {active === 'CITY' && <CityPanel place={place} />}
+            {active === 'MOON' && <MoonPanel />}
             {SOON.includes(active) && <SoonPanel id={active} />}
 
             {selected && (
@@ -341,6 +347,7 @@ export default function App() {
                 {selected.url && (
                   <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">Источник события</a></p>
                 )}
+                {icao && <FlightCard icao={icao} callsign={selected.title} />}
               </>
             )}
 
@@ -351,6 +358,7 @@ export default function App() {
                 {r.name}: {r.message} ({r.ms} мс)
               </p>
             ))}
+            {satMsg && <p className={satMsg.includes('ошибка') ? 'err' : 'dim'}>{satMsg}</p>}
           </aside>
         )}
       </div>
