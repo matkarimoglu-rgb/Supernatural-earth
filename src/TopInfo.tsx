@@ -33,11 +33,11 @@ export default function TopInfo({ place }: { place: Place | null }) {
   }, [])
 
   return (
-    <div className="topinfo">
-      <div className="pill"><span>{t('SCALE')}</span><b>{hud.z.toFixed(1)}</b></div>
-      <div className="pill"><span>{t('HEIGHT')}</span><b>{fmtKm(hud.km)}</b></div>
-      <div className="pill"><span>{t('PLACE')}</span><b>{place?.short || '—'}</b></div>
-      <div className="pill"><span>{t('COORDS')}</span><b>{c ? `${c[1].toFixed(4)}, ${c[0].toFixed(4)}` : '—'}</b></div>
+    <div className="hstats">
+      <div className="hstat"><span>{t('SCALE')}</span><b>{hud.z.toFixed(1)}</b></div>
+      <div className="hstat"><span>{t('HEIGHT')}</span><b>{fmtKm(hud.km)}</b></div>
+      <div className="hstat hplace"><span>{t('PLACE')}</span><b>{place?.short || '—'}</b></div>
+      <div className="hstat"><span>{t('COORDS')}</span><b>{c ? `${c[1].toFixed(4)}, ${c[0].toFixed(4)}` : '—'}</b></div>
     </div>
   )
 }
