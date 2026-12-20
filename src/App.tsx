@@ -15,8 +15,8 @@ import CityPanel from './CityPanel'
 import MoonPanel from './MoonPanel'
 import DossierPage from './DossierPage'
 import FlightCard from './flight'
-import Coords from './coords'
 import ThemeSwitch from './ThemeSwitch'
+import TopInfo from './TopInfo'
 import { MODULES, Place } from './lib'
 import { LAYERS, describe, Result, Sel, Bounds, FC } from './sources'
 import { useDataLoader } from './useDataLoader'
@@ -112,7 +112,7 @@ export default function App() {
 
   return (
     <>
-      <Sky lat={skyPos.lat} lng={skyPos.lng} />
+      {globe ? <Sky lat={skyPos.lat} lng={skyPos.lng} /> : <div className="flatbg" />}
       <div className="mapbg">
         <MapView
           globe={globe}
@@ -152,6 +152,8 @@ export default function App() {
             {loader.loading ? 'UPDATING...' : 'UPDATE DATA'}
           </button>
         </header>
+
+        <TopInfo place={place} />
 
         <nav className="glass side">
           <button className="nav navtoggle" title={navMini ? 'Развернуть меню' : 'Свернуть меню'} onClick={() => setNavMini(!navMini)}>
@@ -193,7 +195,6 @@ export default function App() {
               </div>
             )}
             {searchMsg && <div className="searchmsg">{searchMsg}</div>}
-            <Coords />
           </main>
         )}
 
