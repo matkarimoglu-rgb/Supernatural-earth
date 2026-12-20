@@ -10,6 +10,7 @@ import './live.css'
 import './dossier.css'
 import './ui.css'
 import './fix.css'
+import './spy.css'
 
 installCrosshair()
 
