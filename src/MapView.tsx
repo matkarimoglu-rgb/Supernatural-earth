@@ -26,8 +26,12 @@ type Props = {
 }
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty'
-const ALL: any[] = [...LAYERS, { id: 'sats', label: 'Спутники', paint: {} }]
-const SYMBOL: Record<string, string> = { planes: 'plane', ships: 'ship', trains: 'train', sats: 'sat' }
+const ALL: any[] = [
+  ...LAYERS,
+  { id: 'sats', label: 'Спутники', paint: {} },
+  { id: 'cams', label: 'Камеры', paint: {} },
+]
+const SYMBOL: Record<string, string> = { planes: 'plane', ships: 'ship', trains: 'train', sats: 'sat', cams: 'cam' }
 const ELEV: Record<string, any> = {
   planes: ['coalesce', ['get', 'alt'], 0],
   sats: ['*', ['coalesce', ['get', 'alt'], 0], 1000],
@@ -53,8 +57,25 @@ const esc = (s: any) =>
 const row = (k: string, v: any) => `<div><span>${esc(k)}:</span> ${esc(v)}</div>`
 const ll = (c: number[]) => c[1].toFixed(3) + ', ' + c[0].toFixed(3)
 const kn = (v: any) => (v == null || v >= 102 ? 'н/д' : v + ' уз')
+const dt = (v: any) => {
+  const d = new Date(typeof v === 'number' ? v : Number(v) || v)
+  return isNaN(+d) ? 'н/д' : d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+}
 
-// Подробная подсказка у курсора: зависит от типа объекта
+function camDescribe(p: any): Sel {
+  return {
+    title: 'Фото с улицы',
+    rows: [
+      ['Тип', 'уличное фото'],
+      ['Дата', dt(p.captured)],
+      ['Автор', p.creator || 'н/д'],
+      ['Направление', p.track == null ? 'н/д' : Math.round(p.track) + '°'],
+      ['Источник', 'Mapillary (CC BY-SA)'],
+    ],
+    url: 'https://www.mapillary.com/app/?pKey=' + p.id,
+  }
+}
+
 function tipHtml(layer: string, p: any, c: number[]): string {
   if (layer === 'quakes') {
     const t = p.time ? new Date(p.time).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : 'н/д'
@@ -115,6 +136,13 @@ function tipHtml(layer: string, p: any, c: number[]): string {
       row('Расчёт', 'SGP4 по CelesTrak')
     )
   }
+  if (layer === 'cams') {
+    return (
+      `<b>Фото с улицы</b><div>Mapillary</div>` +
+      row('Дата', dt(p.captured)) +
+      row('Автор', p.creator || 'н/д')
+    )
+  }
   return ''
 }
 
@@ -130,7 +158,6 @@ export default function MapView(props: Props) {
   const p = useRef(props)
   p.current = props
 
-  // 3D: перетаскивание двигает центр, шар остаётся в центре. 2D: обычная панорама.
   const applyMode = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
@@ -292,8 +319,10 @@ export default function MapView(props: Props) {
       if (moved.current > 4) { moved.current = 0; return }
       const hit = hitAt(e.point)
       if (hit) {
+        const id = hit.layer.id
         const c = (hit.geometry as any).coordinates
-        p.current.onSelect(hit.layer.id === 'sats' ? satDescribe(hit.properties, c) : describe(hit.layer.id, hit.properties, c))
+        if (id === 'cams') p.current.onSelect(camDescribe(hit.properties))
+        else p.current.onSelect(id === 'sats' ? satDescribe(hit.properties, c) : describe(id, hit.properties, c))
         return
       }
       p.current.onPoint(e.lngLat.lng, e.lngLat.lat)
