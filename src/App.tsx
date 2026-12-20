@@ -18,6 +18,8 @@ import { runPlanes } from './adsb'
 import { loadSats, propagateAll, Sat } from './satellites'
 import { MODULES, Place } from './lib'
 import { LAYERS, runSource, advance, describe, Result, Sel, Bounds, FC } from './sources'
+import Cursor from './cursor'
+import ThemeSwitch from './ThemeSwitch'
 
 const SOON = ['DATA VAULT']
 const CHIPS = [...LAYERS.map((l) => ({ id: l.id, label: l.label })), { id: 'sats', label: 'Спутники' }]
