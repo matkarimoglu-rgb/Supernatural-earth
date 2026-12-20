@@ -1,7 +1,7 @@
 .glass {
   background: linear-gradient(135deg, rgba(70, 74, 80, 0.66), rgba(40, 43, 48, 0.6)) !important;
-  backdrop-filter: blur(22px) saturate(120%);
-  -webkit-backdrop-filter: blur(22px) saturate(120%);
+  backdrop-filter: blur(12px) saturate(110%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(110%) !important;
 }
 .side, .info, .top, .stage { color: #f1f3f5; }
 .nav { color: #e6e9ed !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
@@ -11,3 +11,15 @@
 .info p, .info h2 { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 .chip { color: #e6e9ed; }
 .chip.on { color: #ffffff; }
+.chip, .btn, .searchmsg, .coords, .badge, .livebadge {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(40, 43, 48, 0.82) !important;
+}
+.obs-tip {
+  position: absolute; display: none; pointer-events: none; z-index: 5;
+  padding: 6px 10px; font-size: 12px; white-space: nowrap; color: #eceef0;
+  background: rgba(40, 43, 48, 0.92); border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+}
+.mapview canvas { cursor: inherit; }
