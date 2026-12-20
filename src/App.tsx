@@ -214,6 +214,7 @@ export default function App() {
           onSelect={setSelected}
           onCursor={(lng, lat) => setCursor([lng, lat])}
           onPoint={choosePoint}
+          onInfo={(s) => setSelected(s as any)}
           onBounds={(b) => {
             bounds.current = b
             setSkyPos({ lat: (b.lamin + b.lamax) / 2, lng: (b.lomin + b.lomax) / 2 })
