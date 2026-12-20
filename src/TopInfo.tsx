@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Place } from './lib'
+import { t, useLang } from './i18n'
 
 const fmtKm = (x: number) =>
   x >= 1000 ? Math.round(x).toLocaleString('ru-RU') + ' км' : x.toFixed(1) + ' км'
 
 export default function TopInfo({ place }: { place: Place | null }) {
+  useLang()
   const [hud, setHud] = useState<{ z: number; km: number }>({ z: 2, km: 0 })
   const [c, setC] = useState<[number, number] | null>(null)
   const raf = useRef(0)
@@ -32,10 +34,10 @@ export default function TopInfo({ place }: { place: Place | null }) {
 
   return (
     <div className="topinfo">
-      <div><span>Масштаб</span><b>{hud.z.toFixed(1)}</b></div>
-      <div><span>Высота экрана</span><b>{fmtKm(hud.km)}</b></div>
-      <div><span>Место</span><b>{place?.short || '—'}</b></div>
-      <div><span>Координаты</span><b>{c ? `${c[1].toFixed(4)}, ${c[0].toFixed(4)}` : '—'}</b></div>
+      <div><span>{t('SCALE')}</span><b>{hud.z.toFixed(1)}</b></div>
+      <div><span>{t('HEIGHT')}</span><b>{fmtKm(hud.km)}</b></div>
+      <div><span>{t('PLACE')}</span><b>{place?.short || '—'}</b></div>
+      <div><span>{t('COORDS')}</span><b>{c ? `${c[1].toFixed(4)}, ${c[0].toFixed(4)}` : '—'}</b></div>
     </div>
   )
 }
