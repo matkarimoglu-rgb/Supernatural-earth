@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { LAYERS, EMPTY, describe, Sel, Bounds, FC } from './sources'
+import { addGeoLayers } from './geo'
 
 const GLASS_RIM = true
 
@@ -18,9 +19,10 @@ type Props = {
   onCursor: (lng: number, lat: number) => void
   onBounds: (b: Bounds) => void
   onPoint: (lng: number, lat: number) => void
+  onInfo: (s: any) => void
 }
 
-const STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+const STYLE = 'https://tiles.openfreemap.org/styles/liberty'
 const ICON: Record<string, string> = { planes: 'plane', ships: 'ship', trains: 'train' }
 const COLOR: Record<string, string> = { plane: '#f2f4f6', ship: '#9fe3d6', train: '#ffd166' }
 
@@ -132,6 +134,9 @@ export default function MapView(props: Props) {
         map.on('mouseenter', l.id, () => (map.getCanvas().style.cursor = 'pointer'))
         map.on('mouseleave', l.id, () => (map.getCanvas().style.cursor = ''))
       }
+
+      addGeoLayers(map, (s) => p.current.onInfo(s)).catch((e) => console.warn('Слои границ не загружены:', e))
+
       if (GLASS_RIM) {
         try {
           ;(map as any).setSky({
