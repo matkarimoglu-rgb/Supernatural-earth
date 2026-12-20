@@ -8,6 +8,7 @@ const ALLOW = [
   'celestrak.org',
   'api.adsb.lol',
   'api.adsbdb.com',
+  'api.planespotters.net',
 ]
 
 export default async function handler(req, res) {
