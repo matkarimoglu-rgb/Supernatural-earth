@@ -5,6 +5,7 @@ import Sky from './sky'
 import AirPanel from './AirPanel'
 import TravelerPanel from './TravelerPanel'
 import SatPanel, { Raster } from './SatPanel'
+import StreetPanel, { CamIcon } from './StreetPanel'
 import EventsPanel from './EventsPanel'
 import NewsPanel from './NewsPanel'
 import SoonPanel from './SoonPanel'
@@ -72,7 +73,7 @@ export default function App() {
     } else if (m === 'LAND TRANSPORT') {
       setVis({ trains: true })
       setTarget({ lat: 63.0, lng: 26.0, zoom: 4.6, n: Date.now() })
-    } else if (m === 'SATELLITE') setVis({ sats: true })
+    } else if (m === 'STREET CAMS') setVis({ cams: true })
     else if (m === 'TIME MACHINE') setVis({ quakes: true })
     else if (m === 'WEATHER' || m === 'NATURAL EVENTS') setVis({ quakes: true, events: true })
     else if (m === 'WORLD EVENTS') setVis({})
@@ -161,7 +162,7 @@ export default function App() {
           </button>
           {MODULES.map(([id, ru]) => (
             <button key={id} title={ru} className={'nav' + (id === active ? ' on' : '')} onClick={() => openModule(id)}>
-              <Icon name={id} />
+              {id === 'STREET CAMS' ? <CamIcon /> : <Icon name={id} />}
               <span>{id}</span>
             </button>
           ))}
@@ -217,7 +218,13 @@ export default function App() {
                 <TravelerPanel place={place} data={loader.data} onCenter={centerPlace} />
               </>
             )}
-            {(active === 'SATELLITE' || active === 'TIME MACHINE') && (
+            {active === 'STREET CAMS' && (
+              <StreetPanel
+                getBounds={() => bounds.current}
+                onCams={(f) => window.dispatchEvent(new CustomEvent('obs-frame', { detail: { cams: f } }))}
+              />
+            )}
+            {active === 'TIME MACHINE' && (
               <SatPanel key={active} mode={active} onRaster={setRaster} onQuakes={setQuakes} />
             )}
             {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
@@ -234,7 +241,7 @@ export default function App() {
                   <p key={k} className="dim">{k}: {v}</p>
                 ))}
                 {selected.url && (
-                  <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">Источник события</a></p>
+                  <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">Открыть</a></p>
                 )}
                 {icao && <FlightCard icao={icao} callsign={selected.title} />}
               </>
