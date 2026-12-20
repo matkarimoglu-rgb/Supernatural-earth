@@ -5,6 +5,7 @@ const THEMES: [string, string][] = [
   ['graphite', 'Графит'],
   ['hud', 'HUD синий'],
   ['atlas', 'Атлас (чёрный)'],
+  ['spy', 'Шпионская'],
 ]
 
 export default function ThemeSwitch() {
