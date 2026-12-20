@@ -154,6 +154,7 @@ export default function MapView(props: Props) {
   const rastUrl = useRef<string | null>(null)
   const frame = useRef<Record<string, FC | undefined>>({})
   const drag = useRef<{ x: number; y: number } | null>(null)
+  const pointerId = useRef<number | null>(null)
   const moved = useRef(0)
   const p = useRef(props)
   p.current = props
@@ -216,11 +217,15 @@ export default function MapView(props: Props) {
     tip.className = 'obs-tip'
     el.appendChild(tip)
 
-    const down = (e: MouseEvent) => {
+    // Вращение глобуса пальцем и мышью: pointer-события работают и на планшете
+    const down = (e: PointerEvent) => {
+      if (!p.current.globe || pointerId.current !== null) return
+      pointerId.current = e.pointerId
+      drag.current = { x: e.clientX, y: e.clientY }
       moved.current = 0
-      if (p.current.globe && e.button === 0) drag.current = { x: e.clientX, y: e.clientY }
     }
-    const move = (e: MouseEvent) => {
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId.current) return
       const d = drag.current
       if (!d || !mapRef.current) return
       const m = mapRef.current
@@ -235,10 +240,15 @@ export default function MapView(props: Props) {
         center: [c.lng - (dx * k) / cosLat, Math.max(-85, Math.min(85, c.lat + dy * k))],
       })
     }
-    const up = () => { drag.current = null }
-    el.addEventListener('mousedown', down)
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId.current) return
+      pointerId.current = null
+      drag.current = null
+    }
+    el.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
 
     const onFrame = (e: any) => {
       const d = e.detail as Record<string, FC>
@@ -310,7 +320,7 @@ export default function MapView(props: Props) {
       const ids = ALL.map((l) => l.id).filter((id) => map.getLayer(id))
       if (!ids.length) return undefined
       return map.queryRenderedFeatures(
-        [[pt.x - 8, pt.y - 8], [pt.x + 8, pt.y + 8]],
+        [[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]],
         { layers: ids }
       )[0]
     }
@@ -330,8 +340,8 @@ export default function MapView(props: Props) {
 
     map.on('mousemove', (e) => {
       p.current.onCursor(e.lngLat.lng, e.lngLat.lat)
-      const hit = readyRef.current ? hitAt(e.point) : undefined
-      if (hit && !drag.current) {
+      const hit = readyRef.current && !drag.current ? hitAt(e.point) : undefined
+      if (hit) {
         const c = (hit.geometry as any).coordinates
         tip.innerHTML = tipHtml(hit.layer.id, hit.properties, c)
         tip.style.display = 'block'
@@ -346,9 +356,10 @@ export default function MapView(props: Props) {
     map.on('moveend', () => sendBounds(map))
 
     return () => {
-      el.removeEventListener('mousedown', down)
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
+      el.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
       window.removeEventListener('obs-frame', onFrame)
       window.removeEventListener('obs-theme', onTheme)
       readyRef.current = false
