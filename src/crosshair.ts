@@ -1,7 +1,7 @@
-// Свой прицел поверх карты. Системный курсор над картой скрывается.
+// Свой прицел поверх карты: двигается синхронно с мышью, без ожидания кадра
 const STYLE = `
 .obs-x { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 9999;
-  pointer-events: none; transition: opacity 0.15s; will-change: transform; }
+  pointer-events: none; opacity: 0; will-change: transform; }
 .obs-x-ring { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%;
   border: 1px solid rgba(255,255,255,0.75);
   box-shadow: 0 0 0 6px rgba(255,255,255,0.06), inset 0 0 12px rgba(255,255,255,0.15); }
@@ -21,25 +21,14 @@ export function installCrosshair() {
   const el = document.createElement('div')
   el.className = 'obs-x'
   el.innerHTML = '<div class="obs-x-ring"></div><div class="obs-x-dot"></div>'
-  el.style.opacity = '0'
   document.body.appendChild(el)
-
-  let x = -100
-  let y = -100
-  let raf = 0
-  const paint = () => {
-    raf = 0
-    el.style.transform = `translate3d(${x}px, ${y}px, 0)`
-  }
 
   window.addEventListener(
     'mousemove',
     (e) => {
-      x = e.clientX
-      y = e.clientY
+      el.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`
       const onMap = !!(e.target as Element | null)?.closest?.('.mapview')
       el.style.opacity = onMap ? '1' : '0'
-      if (!raf) raf = requestAnimationFrame(paint)
     },
     { passive: true }
   )
