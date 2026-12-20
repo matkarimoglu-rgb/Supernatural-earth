@@ -8,7 +8,6 @@ export const EVENT_ICON: Record<string, string> = {
 
 const GLYPH: Record<string, string> = {
   train: 'M7 3h10v14a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3zM7 9h10M9 14h1M14 14h1M10 21l-2 1M14 21l2 1',
-  sat: 'M13 7 9 3 5 7l4 4M17 11l4 4-4 4-4-4M8 12l4 4M16 8l3-3M9 21a6 6 0 0 0-6-6',
   'ev-eq': 'M2 20h20M4 20l4-9 3 4 3-6 6 11M12 5v-3',
   'ev-volc': 'M3 20h18M6 20l6-12 6 12M10 8l2-3 2 3M9 4c1 1 1 2 0 3M15 3c-1 1-1 2 0 3',
   'ev-fire': 'M12 22c-4 0-6-3-6-6 0-4 6-8 6-14 3 4 6 7 6 11 0 4-2 9-6 9zM12 20c-1.5 0-2.5-1-2.5-2.5 0-2 2.5-3.5 2.5-6 1.5 2 2.5 3.5 2.5 6 0 1.5-1 2.5-2.5 2.5z',
@@ -18,6 +17,7 @@ const GLYPH: Record<string, string> = {
   'ev-dust': 'M3 12h10a3 3 0 1 0-3-3M3 16h14a3 3 0 1 1-3 3M3 8h6',
   'ev-land': 'M3 18l5-7 4 4 3-5 6 8zM14 3v4M12 5h4',
   'ev-other': 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8v5M12 16h.01',
+  sat: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M4 12h3M17 12h3M12 4v3M12 17v3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2',
 }
 
 export const ICON_IDS = ['plane', 'ship', 'train', 'sat', ...Object.keys(GLYPH).filter((k) => k.startsWith('ev-'))]
@@ -32,16 +32,16 @@ function tile(c: CanvasRenderingContext2D) {
   c.stroke()
 }
 
-function glyph(c: CanvasRenderingContext2D, d: string, k = 1.5) {
+function glyph(c: CanvasRenderingContext2D, d: string, color = '#ffffff', k = 1.5) {
   const off = (S - 24 * k) / 2
   c.save()
   c.translate(off, off)
   c.scale(k, k)
-  c.strokeStyle = '#ffffff'
+  c.strokeStyle = color
   c.lineWidth = 1.7
   c.lineCap = 'round'
   c.lineJoin = 'round'
-  c.shadowColor = 'rgba(255,255,255,0.7)'
+  c.shadowColor = color
   c.shadowBlur = 6
   c.stroke(new Path2D(d))
   c.restore()
@@ -52,23 +52,34 @@ export function drawIcon(id: string): ImageData {
   cv.width = S
   cv.height = S
   const c = cv.getContext('2d')!
-  if (id === 'plane' || id === 'ship') {
+  if (id === 'plane') {
+    // Силуэт лайнера сверху, жёлтый как в FlightRadar24, нос смотрит вверх (поворот по курсу)
     c.translate(S / 2, S / 2)
-    c.scale(1.2, 1.2)
-    c.fillStyle = id === 'plane' ? '#f2f4f6' : '#9fe3d6'
-    c.strokeStyle = 'rgba(0,0,0,0.6)'
-    c.lineWidth = 1.6
+    c.scale(1.35, 1.35)
+    c.fillStyle = '#ffd23f'
+    c.strokeStyle = 'rgba(20,16,0,0.85)'
+    c.lineWidth = 1.2
     c.lineJoin = 'round'
     c.beginPath()
-    if (id === 'plane') {
-      const pts = [[0, -20], [4, -6], [20, 4], [20, 9], [4, 5], [3, 14], [9, 18], [9, 21], [0, 19], [-9, 21], [-9, 18], [-3, 14], [-4, 5], [-20, 9], [-20, 4], [-4, -6]]
-      pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))
-    } else {
-      c.moveTo(0, -21); c.lineTo(9, -6); c.lineTo(9, 18); c.lineTo(-9, 18); c.lineTo(-9, -6)
-    }
+    const pts = [[0, -20], [3, -9], [3, -4], [20, 5], [20, 9], [3, 6], [2, 14], [8, 18], [8, 21], [0, 19], [-8, 21], [-8, 18], [-2, 14], [-3, 6], [-20, 9], [-20, 5], [-3, -4], [-3, -9]]
+    pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))
     c.closePath()
     c.fill()
     c.stroke()
+  } else if (id === 'ship') {
+    c.translate(S / 2, S / 2)
+    c.scale(1.2, 1.2)
+    c.fillStyle = '#9fe3d6'
+    c.strokeStyle = 'rgba(0,0,0,0.6)'
+    c.lineWidth = 1.6
+    c.beginPath()
+    c.moveTo(0, -21); c.lineTo(9, -6); c.lineTo(9, 18); c.lineTo(-9, 18); c.lineTo(-9, -6)
+    c.closePath()
+    c.fill()
+    c.stroke()
+  } else if (id === 'sat') {
+    // Спутник без подложки, светится
+    glyph(c, GLYPH.sat, '#7ffcff', 1.6)
   } else {
     tile(c)
     glyph(c, GLYPH[id] ?? GLYPH['ev-other'])
