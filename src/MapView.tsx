@@ -4,7 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { LAYERS, EMPTY, describe, Sel, Bounds, FC } from './sources'
 import { addGeoLayers } from './geo'
 import { constantLabels, addTerrain, addTimeLines, applyTheme } from './layers2'
-import { drawIcon, ICON_IDS, EVENT_ICON } from './iconset'
+import { drawIcon, ICON_IDS } from './iconset'
 import { satDescribe } from './satellites'
 
 const GLASS_RIM = true
@@ -32,13 +32,6 @@ const ELEV: Record<string, any> = {
   planes: ['coalesce', ['get', 'alt'], 0],
   sats: ['*', ['coalesce', ['get', 'alt'], 0], 1000],
 }
-const EVENT_MATCH: any = [
-  'match', ['get', 'category'],
-  ...Object.entries(EVENT_ICON).flatMap(([k, v]) => [k, v]),
-  'ev-other',
-]
-const CURSOR =
-  "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><circle cx='16' cy='16' r='10' fill='none' stroke='white' stroke-opacity='.8'/><circle cx='16' cy='16' r='1.8' fill='white'/><path d='M16 2v8M16 22v8M2 16h8M22 16h8' stroke='white' stroke-opacity='.8'/></svg>\") 16 16, crosshair"
 
 function labelsRuEn(map: maplibregl.Map) {
   const ru: any = ['coalesce', ['get', 'name:ru'], ['get', 'name:nonlatin'], ['get', 'name']]
@@ -55,13 +48,73 @@ function labelsRuEn(map: maplibregl.Map) {
   }
 }
 
-function tipText(layer: string, p: any): string {
-  if (layer === 'sats') return p.name + (p.alt != null ? ' · ' + p.alt + ' км' : '')
-  if (layer === 'planes') return (p.callsign || p.icao) + (p.alt != null ? ' · ' + Math.round(p.alt) + ' м' : '')
-  if (layer === 'ships') return 'Судно MMSI ' + p.mmsi
-  if (layer === 'trains') return 'Поезд № ' + p.train
-  if (layer === 'events') return p.category + ': ' + p.title
-  if (layer === 'quakes') return 'M' + p.mag + ' ' + p.place
+const esc = (s: any) =>
+  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as any)[c])
+const row = (k: string, v: any) => `<div><span>${esc(k)}:</span> ${esc(v)}</div>`
+const ll = (c: number[]) => c[1].toFixed(3) + ', ' + c[0].toFixed(3)
+const kn = (v: any) => (v == null || v >= 102 ? 'н/д' : v + ' уз')
+
+// Подробная подсказка у курсора: зависит от типа объекта
+function tipHtml(layer: string, p: any, c: number[]): string {
+  if (layer === 'quakes') {
+    const t = p.time ? new Date(p.time).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : 'н/д'
+    return (
+      `<b>Землетрясение M${esc(p.mag)}</b><div>${esc(p.place)}</div>` +
+      row('Глубина', c[2] + ' км') +
+      row('Время', t) +
+      row('Координаты', ll(c)) +
+      row('Цунами', p.tsunami ? 'да' : 'нет') +
+      (p.alert ? row('Тревога USGS', p.alert) : '') +
+      (p.felt ? row('Ощутили', p.felt + ' чел.') : '') +
+      row('Источник', 'USGS')
+    )
+  }
+  if (layer === 'events') {
+    let host = ''
+    try { host = new URL(p.url).hostname } catch {}
+    return (
+      `<b>${esc(p.category)}</b><div>${esc(p.title)}</div>` +
+      row('Дата', String(p.date).replace('T', ' ').slice(0, 16) + ' UTC') +
+      row('Координаты', ll(c)) +
+      row('Источник', 'NASA EONET' + (host ? ' (' + host + ')' : ''))
+    )
+  }
+  if (layer === 'planes') {
+    return (
+      `<b>${esc(p.callsign || p.icao)}</b><div>Самолёт</div>` +
+      row('ICAO24', p.icao) +
+      row('Высота', p.alt == null ? 'н/д' : Math.round(p.alt) + ' м') +
+      row('Скорость', p.speed == null ? 'н/д' : p.speed + ' км/ч') +
+      row('Курс', p.track == null ? 'н/д' : Math.round(p.track) + '°') +
+      row('Статус', p.ground ? 'на земле' : 'в полёте') +
+      row('Координаты', ll(c))
+    )
+  }
+  if (layer === 'ships') {
+    return (
+      `<b>Судно MMSI ${esc(p.mmsi)}</b><div>Морской транспорт</div>` +
+      row('Скорость', kn(p.sog)) +
+      row('Курс', p.cog == null || p.cog >= 360 ? 'н/д' : Math.round(p.cog) + '°') +
+      row('Координаты', ll(c))
+    )
+  }
+  if (layer === 'trains') {
+    return (
+      `<b>Поезд № ${esc(p.train)}</b><div>Железная дорога</div>` +
+      row('Скорость', (p.speed ?? 'н/д') + ' км/ч') +
+      row('Отправление', p.date ?? 'н/д') +
+      row('Координаты', ll(c))
+    )
+  }
+  if (layer === 'sats') {
+    return (
+      `<b>${esc(p.name)}</b><div>Спутник</div>` +
+      row('Высота', p.alt + ' км') +
+      row('Скорость', p.speed + ' км/ч') +
+      row('Координаты', ll(c)) +
+      row('Расчёт', 'SGP4 по CelesTrak')
+    )
+  }
   return ''
 }
 
@@ -77,7 +130,7 @@ export default function MapView(props: Props) {
   const p = useRef(props)
   p.current = props
 
-  // 3D: вращение колёсиком и перетаскивание двигают центр, шар остаётся в центре. 2D: обычная панорама.
+  // 3D: перетаскивание двигает центр, шар остаётся в центре. 2D: обычная панорама.
   const applyMode = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
@@ -136,7 +189,6 @@ export default function MapView(props: Props) {
     tip.className = 'obs-tip'
     el.appendChild(tip)
 
-    // Перетаскивание в 3D: сдвигаем центр карты по смещению мыши
     const down = (e: MouseEvent) => {
       moved.current = 0
       if (p.current.globe && e.button === 0) drag.current = { x: e.clientX, y: e.clientY }
@@ -192,16 +244,6 @@ export default function MapView(props: Props) {
               },
             })
             try { map.setPaintProperty(l.id, 'symbol-z-offset', ELEV[l.id] ?? 0) } catch {}
-          } else if (l.id === 'events') {
-            map.addLayer({
-              id: l.id, type: 'symbol', source: l.id,
-              layout: {
-                'icon-image': EVENT_MATCH,
-                'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.45, 8, 0.75],
-                'icon-allow-overlap': true,
-                'icon-ignore-placement': true,
-              },
-            })
           } else {
             map.addLayer({ id: l.id, type: 'circle', source: l.id, paint: l.paint })
           }
@@ -261,10 +303,13 @@ export default function MapView(props: Props) {
       p.current.onCursor(e.lngLat.lng, e.lngLat.lat)
       const hit = readyRef.current ? hitAt(e.point) : undefined
       if (hit && !drag.current) {
+        const c = (hit.geometry as any).coordinates
+        tip.innerHTML = tipHtml(hit.layer.id, hit.properties, c)
         tip.style.display = 'block'
-        tip.style.left = e.point.x + 16 + 'px'
-        tip.style.top = e.point.y + 16 + 'px'
-        tip.textContent = tipText(hit.layer.id, hit.properties)
+        const w = tip.offsetWidth || 260
+        const x = e.point.x + 18 + w > el.clientWidth ? e.point.x - w - 12 : e.point.x + 18
+        tip.style.left = Math.max(8, x) + 'px'
+        tip.style.top = Math.max(8, e.point.y + 18) + 'px'
       } else {
         tip.style.display = 'none'
       }
@@ -317,5 +362,5 @@ export default function MapView(props: Props) {
     }
   }, [props.target])
 
-  return <div ref={box} className="mapview" style={{ cursor: CURSOR }} />
+  return <div ref={box} className="mapview" />
 }
