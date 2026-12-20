@@ -14,12 +14,12 @@ import CityPanel from './CityPanel'
 import MoonPanel from './MoonPanel'
 import DossierPage from './DossierPage'
 import FlightCard from './flight'
-import { runPlanes } from './adsb'
-import { loadSats, propagateAll, Sat } from './satellites'
-import { MODULES, Place } from './lib'
-import { LAYERS, runSource, advance, describe, Result, Sel, Bounds, FC } from './sources'
-import ThemeSwitch from './ThemeSwitch'
 import Coords from './coords'
+import ThemeSwitch from './ThemeSwitch'
+import { MODULES, Place } from './lib'
+import { LAYERS, describe, Result, Sel, Bounds, FC } from './sources'
+import { useDataLoader } from './useDataLoader'
+import { choosePointFn, searchFn } from './geoSearch'
 
 const SOON = ['DATA VAULT']
 const CHIPS = [...LAYERS.map((l) => ({ id: l.id, label: l.label })), { id: 'sats', label: 'Спутники' }]
@@ -29,67 +29,37 @@ const TZS = [
   'Asia/Dubai', 'Asia/Almaty', 'Asia/Kolkata', 'Asia/Shanghai', 'Asia/Tokyo',
   'Australia/Sydney', 'America/New_York', 'America/Chicago', 'America/Los_Angeles',
 ]
+
 const clock = (d: Date, tz: string) => {
   try { return d.toLocaleTimeString('ru-RU', { timeZone: tz, hour12: false }) }
   catch { return d.toISOString().slice(11, 19) }
 }
-
-const planeSpeed = (p: any) => (p.ground || p.speed == null ? null : p.speed)
-const planeCourse = (p: any) => (p.track == null ? null : p.track)
-const shipSpeed = (p: any) => (p.sog == null || p.sog >= 102 ? null : p.sog * 1.852)
-const shipCourse = (p: any) =>
-  p.cog != null && p.cog < 360 ? p.cog : p.heading != null && p.heading < 360 ? p.heading : null
 
 export default function App() {
   const [active, setActive] = useState('COMMAND CENTER')
   const [now, setNow] = useState(new Date())
   const [tz, setTz] = useState('UTC')
   const [globe, setGlobe] = useState(true)
-  const [vis, setVis] = useState<Record<string, boolean>>({ quakes: true, events: true, planes: true, ships: true, trains: true, sats: false })
-  const [data, setData] = useState<Record<string, FC>>({})
+  const [vis, setVis] = useState<Record<string, boolean>>({
+    quakes: true, events: true, planes: true, ships: true, trains: true, sats: false,
+  })
   const [raster, setRaster] = useState<Raster>(null)
-  const [results, setResults] = useState<Result[]>([])
-  const [satMsg, setSatMsg] = useState('')
-  const [lastUpdate, setLastUpdate] = useState('нет данных')
   const [selected, setSelected] = useState<Sel | null>(null)
-  const [cursor, setCursor] = useState<[number, number] | null>(null)
   const [query, setQuery] = useState('')
   const [searchMsg, setSearchMsg] = useState('')
   const [target, setTarget] = useState<any>(null)
-  const [loading, setLoading] = useState(false)
   const [place, setPlace] = useState<Place | null>(null)
   const [infoOpen, setInfoOpen] = useState(true)
   const [navMini, setNavMini] = useState(false)
   const [skyPos, setSkyPos] = useState({ lat: 41.3, lng: 64.5 })
-  const [live, setLive] = useState(false)
-  const [liveSec, setLiveSec] = useState(60)
   const bounds = useRef<Bounds | null>(null)
-  const busy = useRef(false)
-  const base = useRef<Record<string, { fc: FC; at: number }>>({})
+
+  const loader = useDataLoader(vis, bounds, setSearchMsg)
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(t)
   }, [])
-
-  // Спутники: TLE грузятся один раз, положение уходит в карту каждые 2 секунды
-  useEffect(() => {
-    if (!vis.sats) return
-    let timer: any
-    let stop = false
-    setSatMsg('CelesTrak: загрузка орбит...')
-    loadSats()
-      .then((sats: Sat[]) => {
-        if (stop) return
-        setSatMsg('Спутников рассчитано: ' + sats.length + ' (CelesTrak, SGP4)')
-        const tick = () =>
-          window.dispatchEvent(new CustomEvent('obs-frame', { detail: { sats: propagateAll(sats, new Date()) } }))
-        tick()
-        timer = setInterval(tick, 2000)
-      })
-      .catch((e) => { if (!stop) setSatMsg('CelesTrak: ошибка (' + e.message + ')') })
-    return () => { stop = true; clearInterval(timer) }
-  }, [vis.sats])
 
   function openModule(m: string) {
     setActive(m)
@@ -108,5 +78,179 @@ export default function App() {
     else if (m === 'WORLD EVENTS') setVis({})
   }
 
-  async function updateData() {
-    const ids
+  async function choosePoint(lng: number, lat: number) {
+    await choosePointFn(lng, lat, setPlace, setSearchMsg)
+  }
+
+  async function search() {
+    const q = query.trim()
+    if (!q) return
+    await searchFn(q, setTarget, setPlace, setSearchMsg, choosePoint)
+  }
+
+  function centerPlace() {
+    const b = bounds.current
+    if (!b) return
+    choosePoint((b.lomin + b.lomax) / 2, (b.lamin + b.lamax) / 2)
+  }
+
+  function pickFeature(layer: string, f: any) {
+    const c = f.geometry.coordinates
+    setSelected(describe(layer, f.properties, c))
+    setTarget({ lng: c[0], lat: c[1], zoom: ['planes', 'ships', 'trains'].includes(layer) ? 8 : 5, n: Date.now() })
+  }
+
+  function setQuakes(f: FC) {
+    loader.setDataFor('quakes', f)
+    setVis((v) => ({ ...v, quakes: true }))
+  }
+
+  const planes = (loader.data.planes?.features ?? []) as any[]
+  const isDossier = active === 'DOSSIER'
+  const icao = selected?.rows.find((r) => r[0] === 'ICAO24')?.[1]
+
+  return (
+    <>
+      <Sky lat={skyPos.lat} lng={skyPos.lng} />
+      <div className="mapbg">
+        <MapView
+          globe={globe}
+          data={loader.data}
+          vis={vis}
+          raster={raster}
+          point={place}
+          target={target}
+          onSelect={setSelected}
+          onCursor={(lng, lat) => window.dispatchEvent(new CustomEvent('obs-cursor', { detail: [lng, lat] }))}
+          onPoint={choosePoint}
+          onInfo={(s) => setSelected(s as any)}
+          onBounds={(b) => {
+            bounds.current = b
+            setSkyPos({ lat: (b.lamin + b.lamax) / 2, lng: (b.lomin + b.lomax) / 2 })
+          }}
+        />
+      </div>
+
+      <div className={'app' + (infoOpen ? '' : ' closed') + (navMini ? ' mini' : '')}>
+        <header className="glass top">
+          <div className="logo">OBSIDIAN</div>
+          <input
+            className="search"
+            placeholder="Город, страна или координаты (41.3, 69.2) и Enter"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && search()}
+          />
+          <select className="search tz" aria-label="Часовой пояс" value={tz} onChange={(e) => setTz(e.target.value)}>
+            {TZS.map((z) => <option key={z} value={z}>{z}</option>)}
+          </select>
+          <div className="utc">{clock(now, tz)}</div>
+          <ThemeSwitch />
+          <div className="utc">Источников: {loader.okCount}</div>
+          <button className="btn" onClick={loader.updateData} disabled={loader.loading}>
+            {loader.loading ? 'UPDATING...' : 'UPDATE DATA'}
+          </button>
+        </header>
+
+        <nav className="glass side">
+          <button className="nav navtoggle" title={navMini ? 'Развернуть меню' : 'Свернуть меню'} onClick={() => setNavMini(!navMini)}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+            <span>СВЕРНУТЬ</span>
+          </button>
+          {MODULES.map(([id, ru]) => (
+            <button key={id} title={ru} className={'nav' + (id === active ? ' on' : '')} onClick={() => openModule(id)}>
+              <Icon name={id} />
+              <span>{id}</span>
+            </button>
+          ))}
+        </nav>
+
+        {isDossier && <DossierPage />}
+
+        {!isDossier && (
+          <main className="stage">
+            <div className="ctrl">
+              <button className={'chip' + (globe ? ' on' : '')} onClick={() => setGlobe(true)}>3D</button>
+              <button className={'chip' + (!globe ? ' on' : '')} onClick={() => setGlobe(false)}>2D</button>
+              {CHIPS.map((l) => (
+                <button key={l.id} className={'chip' + (vis[l.id] ? ' on' : '')} onClick={() => setVis({ ...vis, [l.id]: !vis[l.id] })}>
+                  {l.label}
+                </button>
+              ))}
+              <button className={'chip live' + (loader.live ? ' on' : '')} onClick={() => loader.setLive(!loader.live)}>LIVE</button>
+              {loader.live && (
+                <button className="chip" onClick={loader.cycleLiveSec}>каждые {loader.liveSec} с</button>
+              )}
+            </div>
+            {!infoOpen && <button className="chip infotoggle" onClick={() => setInfoOpen(true)}>ИНФОРМАЦИЯ</button>}
+            {SOON.includes(active) && <div className="badge">{active}: в разработке</div>}
+            {loader.live && (
+              <div className="livebadge">
+                LIVE: данные обновляются каждые {loader.liveSec} с, между обновлениями движение рассчитывается по скорости и курсу
+              </div>
+            )}
+            {searchMsg && <div className="searchmsg">{searchMsg}</div>}
+            <Coords />
+          </main>
+        )}
+
+        {!isDossier && infoOpen && (
+          <aside className="glass info">
+            <div className="infohead">
+              <span>ПАНЕЛЬ</span>
+              <button className="chip" onClick={() => setInfoOpen(false)}>Свернуть</button>
+            </div>
+
+            {active === 'COMMAND CENTER' && <CommandPanel place={place} data={loader.data} />}
+            {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={(f) => pickFeature('planes', f)} />}
+            {active === 'MARITIME' && (
+              <LivePanel kind="ships" items={(loader.data.ships?.features ?? []) as any[]} onPick={pickFeature} />
+            )}
+            {active === 'LAND TRANSPORT' && (
+              <LivePanel kind="trains" items={(loader.data.trains?.features ?? []) as any[]} onPick={pickFeature} />
+            )}
+            {active === 'WEATHER' && (
+              <>
+                <p className="dim">Выберите точку: нажмите на карту или найдите город в поиске.</p>
+                <TravelerPanel place={place} data={loader.data} onCenter={centerPlace} />
+              </>
+            )}
+            {(active === 'SATELLITE' || active === 'TIME MACHINE') && (
+              <SatPanel key={active} mode={active} onRaster={setRaster} onQuakes={setQuakes} />
+            )}
+            {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
+            {active === 'WORLD EVENTS' && <NewsPanel place={place} />}
+            {active === 'CITY' && <CityPanel place={place} />}
+            {active === 'MOON' && <MoonPanel />}
+            {SOON.includes(active) && <SoonPanel id={active} />}
+
+            {selected && (
+              <>
+                <h2>ОБЪЕКТ</h2>
+                <p><b>{selected.title}</b></p>
+                {selected.rows.map(([k, v]) => (
+                  <p key={k} className="dim">{k}: {v}</p>
+                ))}
+                {selected.url && (
+                  <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">Источник события</a></p>
+                )}
+                {icao && <FlightCard icao={icao} callsign={selected.title} />}
+              </>
+            )}
+
+            <h2>ИСТОЧНИКИ</h2>
+            <p className="dim">Последнее обновление: {loader.lastUpdate}</p>
+            {loader.results.map((r: Result) => (
+              <p key={r.id} className={r.ok ? 'dim' : 'err'}>
+                {r.name}: {r.message} ({r.ms} мс)
+              </p>
+            ))}
+            {loader.satMsg && <p className={loader.satMsg.includes('ошибка') ? 'err' : 'dim'}>{loader.satMsg}</p>}
+          </aside>
+        )}
+      </div>
+    </>
+  )
+}
