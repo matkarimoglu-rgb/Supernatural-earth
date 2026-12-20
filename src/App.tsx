@@ -30,15 +30,6 @@ const NAV = [
 ]
 const SOON = ['DATA VAULT']
 
-const LAYER_CHIPS: { id: string; key: string }[] = [
-  { id: 'quakes', key: 'EQ' },
-  { id: 'planes', key: 'PLANES' },
-  { id: 'ships', key: 'SHIPS' },
-  { id: 'trains', key: 'TRAINS' },
-  { id: 'sats', key: 'SATS' },
-]
-
-// Подменю природных событий: землетрясения и цунами идут через слой землетрясений, остальное через NASA EONET
 const QUAKE_KINDS = [{ k: 'quakes', t: 'EQ' }, { k: 'tsunami', t: 'TSUNAMI' }]
 const EONET_KINDS: { k: string; t: string; cats: string[] }[] = [
   { k: 'Wildfires', t: 'FIRES', cats: ['Wildfires'] },
@@ -66,7 +57,7 @@ const TZS = [
 ]
 
 const clock = (d: Date, tz: string) => {
-  try { return d.toLocaleTimeString('ru-RU', { timeZone: tz, hour12: false }) }
+  try { return d.toLocaleTimeString('en-GB', { timeZone: tz, hour12: false }) }
   catch { return d.toISOString().slice(11, 19) }
 }
 
@@ -98,7 +89,6 @@ export default function App() {
     return () => clearInterval(t)
   }, [])
 
-  // Что реально показывает карта: слой включён и выбран в подменю природных событий
   const evCats = evCatsOf(kinds)
   const eventsOn = evCats === null || evCats.length > 0
   const quakeOn = !!(kinds.quakes || kinds.tsunami)
@@ -155,6 +145,14 @@ export default function App() {
   const icao = selected?.rows.find((r) => r[0] === 'ICAO24')?.[1]
   const allKindsOn = ALL_KINDS.every((k) => kinds[k])
 
+  const LAYER_CHIPS = [
+    { id: 'quakes', key: 'EQ' },
+    { id: 'planes', key: 'PLANES' },
+    { id: 'ships', key: 'SHIPS' },
+    { id: 'trains', key: 'TRAINS' },
+    { id: 'sats', key: 'SATS' },
+  ]
+
   return (
     <>
       {globe ? <Sky lat={skyPos.lat} lng={skyPos.lng} /> : <div className="flatbg" />}
@@ -191,15 +189,23 @@ export default function App() {
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && search()}
             />
-            <select className="search tz" aria-label={t('TZ')} value={tz} onChange={(e) => setTz(e.target.value)}>
+            <select className="search tz small" aria-label={t('TZ')} value={tz} onChange={(e) => setTz(e.target.value)}>
               {TZS.map((z) => <option key={z} value={z}>{z}</option>)}
             </select>
             <div className="utc">{clock(now, tz)}</div>
             <ThemeSwitch />
             <div className="utc">{t('SOURCES')}: {loader.okCount}</div>
-            <button className="btn" onClick={loader.updateData} disabled={loader.loading}>
+            <button className="glow" onClick={loader.updateData} disabled={loader.loading}>
               {loader.loading ? t('UPDATING') : t('UPDATE')}
             </button>
+            <button className={'glow' + (loader.live ? ' on' : '')} onClick={() => loader.setLive(!loader.live)}>
+              <i className="dot" />LIVE
+            </button>
+            {loader.live && (
+              <button className="glow" onClick={loader.cycleLiveSec}>
+                {t('EVERY')} {loader.liveSec} {t('SEC')}
+              </button>
+            )}
           </div>
           <TopInfo place={place} />
         </header>
@@ -253,7 +259,6 @@ export default function App() {
               </div>
             )}
             {searchMsg && <div className="searchmsg">{searchMsg}</div>}
-            <div className="coords-wrap" />
           </main>
         )}
 
@@ -274,7 +279,7 @@ export default function App() {
             )}
             {active === 'WEATHER' && (
               <>
-                <p className="dim">Выберите точку: нажмите на карту или найдите город в поиске.</p>
+                <p className="dim">{t('WEATHER_HINT')}</p>
                 <TravelerPanel place={place} data={loader.data} onCenter={centerPlace} />
               </>
             )}
@@ -314,31 +319,6 @@ export default function App() {
               </p>
             ))}
             {loader.satMsg && <p className={loader.satMsg.includes('ошибка') ? 'err' : 'dim'}>{loader.satMsg}</p>}
-
-            {active === 'COMMAND CENTER' && (
-              <>
-                <h2>{t('LAYERS')}</h2>
-                <div className="chips">
-                  {LAYER_CHIPS.map((l) => (
-                    <button
-                      key={l.id}
-                      className={'chip' + (vis[l.id] ? ' on' : '')}
-                      onClick={() => setVis({ ...vis, [l.id]: !vis[l.id] })}
-                    >
-                      {t(l.key)}
-                    </button>
-                  ))}
-                  <button className={'chip live' + (loader.live ? ' on' : '')} onClick={() => loader.setLive(!loader.live)}>
-                    LIVE
-                  </button>
-                  {loader.live && (
-                    <button className="chip" onClick={loader.cycleLiveSec}>
-                      {t('EVERY')} {loader.liveSec} {t('SEC')}
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
           </aside>
         )}
       </div>
