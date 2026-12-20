@@ -1,0 +1,20 @@
+import { useEffect, useState } from 'react'
+
+const THEMES: [string, string][] = [
+  ['glass', 'Стекло RAL 9023'],
+  ['graphite', 'Графит'],
+  ['hud', 'HUD синий'],
+]
+
+export default function ThemeSwitch() {
+  const [t, setT] = useState(() => localStorage.getItem('obsidian.theme') || 'glass')
+  useEffect(() => {
+    document.body.className = 'theme-' + t
+    localStorage.setItem('obsidian.theme', t)
+  }, [t])
+  return (
+    <select className="search tz" aria-label="Дизайн" value={t} onChange={(e) => setT(e.target.value)}>
+      {THEMES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    </select>
+  )
+}
