@@ -1,6 +1,7 @@
 const HOSTS = [
   'opensky-network.org', 'api.gdeltproject.org', 'earthquake.usgs.gov', 'eonet.gsfc.nasa.gov',
   'meri.digitraffic.fi', 'rata.digitraffic.fi', 'celestrak.org', 'api.adsb.lol', 'api.adsbdb.com',
+  'api.planespotters.net',
 ]
 
 const orig = window.fetch.bind(window)
