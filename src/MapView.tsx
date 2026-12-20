@@ -3,7 +3,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { LAYERS, EMPTY, describe, Sel, Bounds, FC } from './sources'
 import { addGeoLayers } from './geo'
-import { constantLabels, addTerrain, addTimeLines } from './layers2'
+import { constantLabels, addTerrain, addTimeLines, applyTheme } from './layers2'
 import { drawIcon, ICON_IDS, EVENT_ICON } from './iconset'
 import { satDescribe } from './satellites'
 
@@ -158,6 +158,7 @@ export default function MapView(props: Props) {
         } catch {}
       }
       readyRef.current = true
+      applyTheme(map, localStorage.getItem('obsidian.theme') || 'glass')
       apply()
       applyRaster()
       sendBounds(map)
@@ -189,6 +190,7 @@ export default function MapView(props: Props) {
       readyRef.current = false
       markerRef.current = null
       map.remove()
+      window.removeEventListener('obs-theme', onTheme)
     }
   }, [])
 
@@ -196,7 +198,9 @@ export default function MapView(props: Props) {
   useEffect(applyRaster, [props.raster])
 
   useEffect(() => {
-    const map = mapRef.current
+    const map = mapRef.current 
+    const onTheme = (e: any) => { if (readyRef.current) applyTheme(map, e.detail) }
+    window.addEventListener('obs-theme', onTheme)
     if (!map) return
     const pt = props.point
     if (!pt) {
