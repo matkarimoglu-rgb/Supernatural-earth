@@ -37,6 +37,8 @@ const EVENT_MATCH: any = [
   ...Object.entries(EVENT_ICON).flatMap(([k, v]) => [k, v]),
   'ev-other',
 ]
+const CURSOR =
+  "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><circle cx='16' cy='16' r='10' fill='none' stroke='white' stroke-opacity='.8'/><circle cx='16' cy='16' r='1.8' fill='white'/><path d='M16 2v8M16 22v8M2 16h8M22 16h8' stroke='white' stroke-opacity='.8'/></svg>\") 16 16, crosshair"
 
 function labelsRuEn(map: maplibregl.Map) {
   const ru: any = ['coalesce', ['get', 'name:ru'], ['get', 'name:nonlatin'], ['get', 'name']]
@@ -53,29 +55,42 @@ function labelsRuEn(map: maplibregl.Map) {
   }
 }
 
+function tipText(layer: string, p: any): string {
+  if (layer === 'sats') return p.name + (p.alt != null ? ' · ' + p.alt + ' км' : '')
+  if (layer === 'planes') return (p.callsign || p.icao) + (p.alt != null ? ' · ' + Math.round(p.alt) + ' м' : '')
+  if (layer === 'ships') return 'Судно MMSI ' + p.mmsi
+  if (layer === 'trains') return 'Поезд № ' + p.train
+  if (layer === 'events') return p.category + ': ' + p.title
+  if (layer === 'quakes') return 'M' + p.mag + ' ' + p.place
+  return ''
+}
+
 export default function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markerRef = useRef<maplibregl.Marker | null>(null)
   const readyRef = useRef(false)
   const rastUrl = useRef<string | null>(null)
-  // Свежие позиции самолётов, судов и спутников; пишутся напрямую в карту
   const frame = useRef<Record<string, FC | undefined>>({})
+  const drag = useRef<{ x: number; y: number } | null>(null)
+  const moved = useRef(0)
   const p = useRef(props)
   p.current = props
 
-  // 3D: вращение и наклон включены. 2D: выключены, наклон сбрасывается.
+  // 3D: вращение колёсиком и перетаскивание двигают центр, шар остаётся в центре. 2D: обычная панорама.
   const applyMode = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
     const g = p.current.globe
     try { map.setProjection({ type: g ? 'globe' : 'mercator' }) } catch {}
     if (g) {
-      map.dragRotate.enable()
-      map.touchPitch.enable()
-    } else {
+      map.dragPan.disable()
       map.dragRotate.disable()
       map.touchPitch.disable()
+    } else {
+      map.dragPan.enable()
+      map.dragRotate.enable()
+      map.touchPitch.enable()
       if (map.getPitch() || map.getBearing()) map.easeTo({ pitch: 0, bearing: 0, duration: 400 })
     }
   }
@@ -116,7 +131,36 @@ export default function MapView(props: Props) {
     mapRef.current = map
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
 
-    // Позиции приходят событием, без перерисовки приложения
+    const el = box.current!
+    const tip = document.createElement('div')
+    tip.className = 'obs-tip'
+    el.appendChild(tip)
+
+    // Перетаскивание в 3D: сдвигаем центр карты по смещению мыши
+    const down = (e: MouseEvent) => {
+      moved.current = 0
+      if (p.current.globe && e.button === 0) drag.current = { x: e.clientX, y: e.clientY }
+    }
+    const move = (e: MouseEvent) => {
+      const d = drag.current
+      if (!d || !mapRef.current) return
+      const m = mapRef.current
+      const dx = e.clientX - d.x
+      const dy = e.clientY - d.y
+      drag.current = { x: e.clientX, y: e.clientY }
+      moved.current += Math.abs(dx) + Math.abs(dy)
+      const c = m.getCenter()
+      const k = 360 / (512 * Math.pow(2, m.getZoom()))
+      const cosLat = Math.max(0.2, Math.cos((c.lat * Math.PI) / 180))
+      m.jumpTo({
+        center: [c.lng - (dx * k) / cosLat, Math.max(-85, Math.min(85, c.lat + dy * k))],
+      })
+    }
+    const up = () => { drag.current = null }
+    el.addEventListener('mousedown', down)
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+
     const onFrame = (e: any) => {
       const d = e.detail as Record<string, FC>
       for (const id in d) {
@@ -132,7 +176,6 @@ export default function MapView(props: Props) {
       for (const k of ICON_IDS) {
         if (!map.hasImage(k)) map.addImage(k, drawIcon(k), { pixelRatio: 2 })
       }
-      // Каждый слой создаётся отдельно: ошибка в одном не убирает остальные
       for (const l of ALL) {
         try {
           map.addSource(l.id, { type: 'geojson', data: EMPTY as any })
@@ -162,8 +205,8 @@ export default function MapView(props: Props) {
           } else {
             map.addLayer({ id: l.id, type: 'circle', source: l.id, paint: l.paint })
           }
-        } catch (e) {
-          console.warn('Слой не добавлен:', l.id, e)
+        } catch (err) {
+          console.warn('Слой не добавлен:', l.id, err)
         }
       }
 
@@ -171,7 +214,7 @@ export default function MapView(props: Props) {
       constantLabels(map)
       addTerrain(map)
       addTimeLines(map)
-      addGeoLayers(map, (s) => p.current.onInfo(s)).catch((e) => console.warn('Слои границ не загружены:', e))
+      addGeoLayers(map, (s) => p.current.onInfo(s)).catch((err) => console.warn('Слои границ не загружены:', err))
 
       if (GLASS_RIM) {
         try {
@@ -194,35 +237,53 @@ export default function MapView(props: Props) {
       sendBounds(map)
     })
 
-    // Один обработчик клика с областью 16×16 пикселей
-    map.on('click', (e) => {
+    const hitAt = (pt: maplibregl.Point) => {
       const ids = ALL.map((l) => l.id).filter((id) => map.getLayer(id))
-      const box: [[number, number], [number, number]] = [
-        [e.point.x - 8, e.point.y - 8],
-        [e.point.x + 8, e.point.y + 8],
-      ]
-      const hit = ids.length ? map.queryRenderedFeatures(box, { layers: ids })[0] : undefined
+      if (!ids.length) return undefined
+      return map.queryRenderedFeatures(
+        [[pt.x - 8, pt.y - 8], [pt.x + 8, pt.y + 8]],
+        { layers: ids }
+      )[0]
+    }
+
+    map.on('click', (e) => {
+      if (moved.current > 4) { moved.current = 0; return }
+      const hit = hitAt(e.point)
       if (hit) {
-        const layer = hit.layer.id
         const c = (hit.geometry as any).coordinates
-        p.current.onSelect(layer === 'sats' ? satDescribe(hit.properties, c) : describe(layer, hit.properties, c))
+        p.current.onSelect(hit.layer.id === 'sats' ? satDescribe(hit.properties, c) : describe(hit.layer.id, hit.properties, c))
         return
       }
       p.current.onPoint(e.lngLat.lng, e.lngLat.lat)
     })
+
+    map.on('mousemove', (e) => {
+      p.current.onCursor(e.lngLat.lng, e.lngLat.lat)
+      const hit = readyRef.current ? hitAt(e.point) : undefined
+      if (hit && !drag.current) {
+        tip.style.display = 'block'
+        tip.style.left = e.point.x + 16 + 'px'
+        tip.style.top = e.point.y + 16 + 'px'
+        tip.textContent = tipText(hit.layer.id, hit.properties)
+      } else {
+        tip.style.display = 'none'
+      }
+    })
     map.on('moveend', () => sendBounds(map))
-    map.on('mousemove', (e) => p.current.onCursor(e.lngLat.lng, e.lngLat.lat))
 
     return () => {
+      el.removeEventListener('mousedown', down)
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
       window.removeEventListener('obs-frame', onFrame)
       window.removeEventListener('obs-theme', onTheme)
       readyRef.current = false
       markerRef.current = null
       map.remove()
+      tip.remove()
     }
   }, [])
 
-  // Данные и видимость слоёв. Самолёты и суда сбрасываем, их заново пришлёт следующий кадр.
   useEffect(() => {
     frame.current.planes = undefined
     frame.current.ships = undefined
@@ -256,5 +317,5 @@ export default function MapView(props: Props) {
     }
   }, [props.target])
 
-  return <div ref={box} className="mapview" />
+  return <div ref={box} className="mapview" style={{ cursor: CURSOR }} />
 }
