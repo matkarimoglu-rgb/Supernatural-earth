@@ -377,3 +377,10 @@ export default function App() {
   -webkit-backdrop-filter: none !important;
   background: rgba(40, 43, 48, 0.82) !important;
 }
+.obs-tip {
+  position: absolute; display: none; pointer-events: none; z-index: 5;
+  padding: 6px 10px; font-size: 12px; white-space: nowrap; color: #eceef0;
+  background: rgba(40, 43, 48, 0.92); border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+}
+.mapview canvas { cursor: inherit; }
