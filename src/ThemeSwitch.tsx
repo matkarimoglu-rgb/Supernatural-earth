@@ -4,6 +4,7 @@ const THEMES: [string, string][] = [
   ['glass', 'Стекло RAL 9023'],
   ['graphite', 'Графит'],
   ['hud', 'HUD синий'],
+  ['atlas', 'Атлас (чёрный)'],
 ]
 
 export default function ThemeSwitch() {
@@ -11,6 +12,7 @@ export default function ThemeSwitch() {
   useEffect(() => {
     document.body.className = 'theme-' + t
     localStorage.setItem('obsidian.theme', t)
+    window.dispatchEvent(new CustomEvent('obs-theme', { detail: t }))
   }, [t])
   return (
     <select className="search tz" aria-label="Дизайн" value={t} onChange={(e) => setT(e.target.value)}>
