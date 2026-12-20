@@ -4,7 +4,7 @@ export const MODULES: [string, string][] = [
   ['MARITIME', 'Корабли'],
   ['LAND TRANSPORT', 'Поезда'],
   ['WEATHER', 'Погода и путешествие'],
-  ['SATELLITE', 'Спутниковые снимки'],
+  ['STREET CAMS', 'Камеры с улиц'],
   ['NATURAL EVENTS', 'Природные события'],
   ['WORLD EVENTS', 'Новости и видео'],
   ['TIME MACHINE', 'Машина времени'],
