@@ -17,10 +17,11 @@ const GLYPH: Record<string, string> = {
   'ev-dust': 'M3 12h10a3 3 0 1 0-3-3M3 16h14a3 3 0 1 1-3 3M3 8h6',
   'ev-land': 'M3 18l5-7 4 4 3-5 6 8zM14 3v4M12 5h4',
   'ev-other': 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8v5M12 16h.01',
+  cam: 'M3 8a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM15 11l6-3v8l-6-3',
   sat: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M4 12h3M17 12h3M12 4v3M12 17v3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2',
 }
 
-export const ICON_IDS = ['plane', 'ship', 'train', 'sat', ...Object.keys(GLYPH).filter((k) => k.startsWith('ev-'))]
+export const ICON_IDS = ['plane', 'ship', 'train', 'sat', 'cam', ...Object.keys(GLYPH).filter((k) => k.startsWith('ev-'))]
 
 function tile(c: CanvasRenderingContext2D) {
   c.beginPath()
@@ -53,7 +54,6 @@ export function drawIcon(id: string): ImageData {
   cv.height = S
   const c = cv.getContext('2d')!
   if (id === 'plane') {
-    // Силуэт лайнера сверху, жёлтый как в FlightRadar24, нос смотрит вверх (поворот по курсу)
     c.translate(S / 2, S / 2)
     c.scale(1.35, 1.35)
     c.fillStyle = '#ffd23f'
@@ -78,8 +78,10 @@ export function drawIcon(id: string): ImageData {
     c.fill()
     c.stroke()
   } else if (id === 'sat') {
-    // Спутник без подложки, светится
     glyph(c, GLYPH.sat, '#7ffcff', 1.6)
+  } else if (id === 'cam') {
+    tile(c)
+    glyph(c, GLYPH.cam, '#ffffff', 1.4)
   } else {
     tile(c)
     glyph(c, GLYPH[id] ?? GLYPH['ev-other'])
