@@ -1,0 +1,9 @@
+body.theme-graphite .glass {
+  background: linear-gradient(135deg, rgba(40, 42, 46, 0.86), rgba(20, 21, 24, 0.8)) !important;
+}
+body.theme-hud .glass {
+  background: linear-gradient(135deg, rgba(20, 50, 70, 0.55), rgba(8, 20, 30, 0.62)) !important;
+  border-color: rgba(120, 220, 255, 0.35) !important;
+}
+body.theme-hud .nav.on, body.theme-hud .chip.on { color: #7fe3ff !important; }
+body.theme-hud .logo { color: #7fe3ff; }
