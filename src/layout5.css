@@ -1,0 +1,34 @@
+/* Сетка: шапка сверху, меню слева, справа колонка из окна управления и панели */
+.app {
+  grid-template-columns: 230px 1fr 320px !important;
+  grid-template-rows: auto 1fr !important;
+  grid-template-areas: "top top top" "side stage info" !important;
+}
+.app.mini { grid-template-columns: 64px 1fr 320px !important; }
+.app.closed { grid-template-columns: 230px 1fr 0 !important; }
+.obsHead { grid-area: top !important; }
+
+.rightcol {
+  grid-area: info; display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0;
+}
+.rightcol .info { flex: 1 1 auto; min-height: 0; }
+
+/* Окно управления над панелью: масштаб, высота, место, координаты и кнопки */
+.ctrlwin { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ctrlBtns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Кнопки в панели информации снова видны (новости, погода, камеры и т. д.) */
+.info .chips { display: flex !important; flex-wrap: wrap; gap: 6px; }
+.layersBox { margin-top: 12px; }
+
+/* Ползунок периода в машине времени */
+.histRange { width: 100%; accent-color: var(--accent, #bfe3f7); margin: 8px 0; }
+
+@media (max-width: 800px) {
+  .app {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto 1fr auto auto !important;
+    grid-template-areas: "top" "stage" "info" "side" !important;
+  }
+  .rightcol { max-height: 48vh; }
+}
