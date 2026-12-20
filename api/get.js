@@ -5,6 +5,9 @@ const ALLOW = [
   'eonet.gsfc.nasa.gov',
   'meri.digitraffic.fi',
   'rata.digitraffic.fi',
+  'celestrak.org',
+  'api.adsb.lol',
+  'api.adsbdb.com',
 ]
 
 export default async function handler(req, res) {
@@ -19,8 +22,6 @@ export default async function handler(req, res) {
   try {
     const r = await fetch(u.href, { headers: { 'User-Agent': 'OBSIDIAN/0.1' } })
     const text = await r.text()
-    const left = r.headers.get('x-rate-limit-remaining')
-    if (left) res.setHeader('x-rate-limit-remaining', left)
     res.setHeader('Content-Type', r.headers.get('content-type') || 'application/json')
     res.setHeader('Cache-Control', 's-maxage=10')
     res.status(r.status).send(text)
