@@ -4,7 +4,6 @@ import Icon from './icons'
 import Sky from './sky'
 import AirPanel from './AirPanel'
 import TravelerPanel from './TravelerPanel'
-import SatPanel, { Raster } from './SatPanel'
 import StreetPanel, { CamIcon } from './StreetPanel'
 import EventsPanel from './EventsPanel'
 import NewsPanel from './NewsPanel'
@@ -15,17 +14,21 @@ import DossierPage from './DossierPage'
 import FlightCard from './flight'
 import SettingsPanel from './SettingsPanel'
 import Header from './Header'
+import ControlWin from './ControlWin'
 import InfoSearch from './InfoSearch'
+import HistPanel from './HistPanel'
 import { Place } from './lib'
 import { t, useLang } from './i18n'
+import { tx } from './lang'
 import { LAYERS, describe, Result, Sel, Bounds, FC } from './sources'
 import { useDataLoader } from './useDataLoader'
 import { choosePointFn, searchFn } from './geoSearch'
 
 const NAV = [
   'COMMAND CENTER', 'AIR TRAFFIC', 'MARITIME', 'LAND TRANSPORT', 'WEATHER', 'STREET CAMS',
-  'NATURAL EVENTS', 'WORLD EVENTS', 'TIME MACHINE', 'DOSSIER', 'DATA VAULT', 'SETTINGS',
+  'NATURAL EVENTS', 'WORLD EVENTS', 'TIME MACHINE', 'DOSSIER', 'PEOPLE SEARCH', 'DATA VAULT', 'SETTINGS',
 ]
+const navLabel = (id: string) => (id === 'PEOPLE SEARCH' ? tx('ПОИСК ЛЮДЕЙ', 'PEOPLE SEARCH') : t(id))
 const SOON = ['DATA VAULT']
 
 const QUAKE_KINDS = [{ k: 'quakes', t: 'EQ' }, { k: 'tsunami', t: 'TSUNAMI' }]
@@ -71,12 +74,13 @@ export default function App() {
     quakes: true, events: true, planes: true, ships: true, trains: true, sats: false,
   })
   const [kinds, setKinds] = useState<Record<string, boolean>>(initKinds)
-  const [raster, setRaster] = useState<Raster>(null)
   const [selected, setSelected] = useState<Sel | null>(null)
   const [query, setQuery] = useState('')
   const [searchMsg, setSearchMsg] = useState('')
   const [target, setTarget] = useState<any>(null)
   const [place, setPlace] = useState<Place | null>(null)
+  const [hist, setHist] = useState<FC | null>(null)
+  const [histName, setHistName] = useState<string | null>(null)
   const [infoOpen, setInfoOpen] = useState(true)
   const [navMini, setNavMini] = useState(false)
   const [skyPos, setSkyPos] = useState({ lat: 41.3, lng: 64.5 })
@@ -107,7 +111,7 @@ export default function App() {
       setVis({ trains: true })
       setTarget({ lat: 63.0, lng: 26.0, zoom: 4.6, n: Date.now() })
     } else if (m === 'STREET CAMS') setVis({ cams: true })
-    else if (m === 'TIME MACHINE') setVis({ quakes: true })
+    else if (m === 'TIME MACHINE') setVis({})
     else if (m === 'NATURAL EVENTS') setVis({ quakes: true, events: true })
     else if (m === 'WEATHER') setVis({ quakes: true, events: true })
     else if (m === 'WORLD EVENTS') setVis({})
@@ -135,11 +139,6 @@ export default function App() {
     setTarget({ lng: c[0], lat: c[1], zoom: ['planes', 'ships', 'trains'].includes(layer) ? 8 : 5, n: Date.now() })
   }
 
-  function setQuakes(f: FC) {
-    loader.setDataFor('quakes', f)
-    setVis((v) => ({ ...v, quakes: true }))
-  }
-
   const planes = (loader.data.planes?.features ?? []) as any[]
   const isDossier = active === 'DOSSIER'
   const icao = selected?.rows.find((r) => r[0] === 'ICAO24')?.[1]
@@ -153,7 +152,7 @@ export default function App() {
           globe={globe}
           data={loader.data}
           vis={effVis}
-          raster={raster}
+          hist={active === 'TIME MACHINE' ? hist : null}
           point={place}
           target={target}
           evCats={evCats}
@@ -163,6 +162,7 @@ export default function App() {
           onCursor={(lng, lat) => window.dispatchEvent(new CustomEvent('obs-cursor', { detail: [lng, lat] }))}
           onPoint={choosePoint}
           onInfo={(s) => setSelected(s as any)}
+          onHist={(n) => setHistName(n)}
           onBounds={(b) => {
             bounds.current = b
             setSkyPos({ lat: (b.lamin + b.lamax) / 2, lng: (b.lomin + b.lomax) / 2 })
@@ -170,7 +170,6 @@ export default function App() {
         />
       </div>
 
-      {/* key=lang: при смене языка весь интерфейс перерисовывается целиком */}
       <div key={lang} className={'app' + (infoOpen ? '' : ' closed') + (navMini ? ' mini' : '')}>
         <Header
           query={query}
@@ -180,13 +179,6 @@ export default function App() {
           setTz={setTz}
           timeText={clock(now, tz)}
           sources={loader.okCount}
-          loading={loader.loading}
-          onUpdate={loader.updateData}
-          live={loader.live}
-          onLive={() => loader.setLive(!loader.live)}
-          liveSec={loader.liveSec}
-          onCycle={loader.cycleLiveSec}
-          place={place}
         />
 
         <nav className="glass side">
@@ -198,9 +190,9 @@ export default function App() {
           </button>
           {NAV.map((id) => (
             <div key={id}>
-              <button className={'nav' + (id === active ? ' on' : '')} title={t(id)} onClick={() => openModule(id)}>
+              <button className={'nav' + (id === active ? ' on' : '')} title={navLabel(id)} onClick={() => openModule(id)}>
                 {id === 'STREET CAMS' ? <CamIcon /> : <Icon name={id} />}
-                <span>{t(id)}</span>
+                <span>{navLabel(id)}</span>
               </button>
               {id === 'NATURAL EVENTS' && active === 'NATURAL EVENTS' && (
                 <div className="navsub">
@@ -242,77 +234,92 @@ export default function App() {
         )}
 
         {!isDossier && infoOpen && (
-          <aside className="glass info">
-            <div className="infohead">
-              <span>{t('PANEL')}</span>
-              <button className="chip" onClick={() => setInfoOpen(false)}>{t('HIDE')}</button>
-            </div>
+          <div className="rightcol">
+            <ControlWin
+              place={place}
+              loading={loader.loading}
+              onUpdate={loader.updateData}
+              live={loader.live}
+              onLive={() => loader.setLive(!loader.live)}
+              liveSec={loader.liveSec}
+              onCycle={loader.cycleLiveSec}
+            />
+            <aside className="glass info">
+              <div className="infohead">
+                <span>{t('PANEL')}</span>
+                <button className="chip" onClick={() => setInfoOpen(false)}>{t('HIDE')}</button>
+              </div>
 
-            <InfoSearch />
+              {active === 'COMMAND CENTER' && <CommandPanel place={place} data={loader.data} />}
+              {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={(f) => pickFeature('planes', f)} />}
+              {active === 'MARITIME' && (
+                <LivePanel kind="ships" items={(loader.data.ships?.features ?? []) as any[]} onPick={pickFeature} />
+              )}
+              {active === 'LAND TRANSPORT' && (
+                <LivePanel kind="trains" items={(loader.data.trains?.features ?? []) as any[]} onPick={pickFeature} />
+              )}
+              {active === 'WEATHER' && (
+                <>
+                  <p className="dim">{t('WEATHER_HINT')}</p>
+                  <TravelerPanel place={place} data={loader.data} onCenter={centerPlace} />
+                </>
+              )}
+              {active === 'STREET CAMS' && (
+                <StreetPanel
+                  getBounds={() => bounds.current}
+                  onCams={(f) => window.dispatchEvent(new CustomEvent('obs-frame', { detail: { cams: f } }))}
+                />
+              )}
+              {active === 'TIME MACHINE' && (
+                <HistPanel name={histName} onData={setHist} onPick={setHistName} />
+              )}
+              {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
+              {active === 'WORLD EVENTS' && <NewsPanel place={place} />}
+              {active === 'PEOPLE SEARCH' && <InfoSearch />}
+              {active === 'SETTINGS' && <SettingsPanel />}
+              {SOON.includes(active) && <SoonPanel id={active} />}
 
-            {active === 'COMMAND CENTER' && <CommandPanel place={place} data={loader.data} />}
-            {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={(f) => pickFeature('planes', f)} />}
-            {active === 'MARITIME' && (
-              <LivePanel kind="ships" items={(loader.data.ships?.features ?? []) as any[]} onPick={pickFeature} />
-            )}
-            {active === 'LAND TRANSPORT' && (
-              <LivePanel kind="trains" items={(loader.data.trains?.features ?? []) as any[]} onPick={pickFeature} />
-            )}
-            {active === 'WEATHER' && <TravelerPanel place={place} data={loader.data} onCenter={centerPlace} />}
-            {active === 'STREET CAMS' && (
-              <StreetPanel
-                getBounds={() => bounds.current}
-                onCams={(f) => window.dispatchEvent(new CustomEvent('obs-frame', { detail: { cams: f } }))}
-              />
-            )}
-            {active === 'TIME MACHINE' && (
-              <SatPanel key={active} mode={active} onRaster={setRaster} onQuakes={setQuakes} />
-            )}
-            {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
-            {active === 'WORLD EVENTS' && <NewsPanel place={place} />}
-            {active === 'SETTINGS' && <SettingsPanel />}
-            {SOON.includes(active) && <SoonPanel id={active} />}
-
-            {selected && (
-              <>
-                <h2>{t('OBJECT')}</h2>
-                <p><b>{selected.title}</b></p>
-                {selected.rows.map(([k, v]) => (
-                  <p key={k} className="dim">{k}: {v}</p>
-                ))}
-                {selected.url && (
-                  <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">{t('OPEN')}</a></p>
-                )}
-                {icao && <FlightCard icao={icao} callsign={selected.title} />}
-              </>
-            )}
-
-            {active === 'COMMAND CENTER' && (
-              <>
-                <h2>{t('LAYERS')}</h2>
-                <div className="chips">
-                  {LAYER_CHIPS.map((l) => (
-                    <button
-                      key={l.id}
-                      className={'chip' + (vis[l.id] ? ' on' : '')}
-                      onClick={() => setVis({ ...vis, [l.id]: !vis[l.id] })}
-                    >
-                      {t(l.key)}
-                    </button>
+              {selected && (
+                <>
+                  <h2>{t('OBJECT')}</h2>
+                  <p><b>{selected.title}</b></p>
+                  {selected.rows.map(([k, v]) => (
+                    <p key={k} className="dim">{k}: {v}</p>
                   ))}
-                </div>
-              </>
-            )}
+                  {selected.url && (
+                    <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">{t('OPEN')}</a></p>
+                  )}
+                  {icao && <FlightCard icao={icao} callsign={selected.title} />}
+                </>
+              )}
 
-            <h2>{t('SOURCES_H')}</h2>
-            <p className="dim">{t('LAST_UPDATE')}: {loader.lastUpdate}</p>
-            {loader.results.map((r: Result) => (
-              <p key={r.id} className={r.ok ? 'dim' : 'err'}>
-                {r.name}: {r.message} ({r.ms} мс)
-              </p>
-            ))}
-            {loader.satMsg && <p className={loader.satMsg.includes('ошибка') ? 'err' : 'dim'}>{loader.satMsg}</p>}
-          </aside>
+              {active === 'COMMAND CENTER' && (
+                <div className="layersBox">
+                  <h2>{t('LAYERS')}</h2>
+                  <div className="chips">
+                    {LAYER_CHIPS.map((l) => (
+                      <button
+                        key={l.id}
+                        className={'chip' + (vis[l.id] ? ' on' : '')}
+                        onClick={() => setVis({ ...vis, [l.id]: !vis[l.id] })}
+                      >
+                        {t(l.key)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <h2>{t('SOURCES_H')}</h2>
+              <p className="dim">{t('LAST_UPDATE')}: {loader.lastUpdate}</p>
+              {loader.results.map((r: Result) => (
+                <p key={r.id} className={r.ok ? 'dim' : 'err'}>
+                  {r.name}: {r.message} ({r.ms} мс)
+                </p>
+              ))}
+              {loader.satMsg && <p className={loader.satMsg.includes('ошибка') ? 'err' : 'dim'}>{loader.satMsg}</p>}
+            </aside>
+          </div>
         )}
       </div>
     </>
