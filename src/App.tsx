@@ -18,7 +18,6 @@ import { runPlanes } from './adsb'
 import { loadSats, propagateAll, Sat } from './satellites'
 import { MODULES, Place } from './lib'
 import { LAYERS, runSource, advance, describe, Result, Sel, Bounds, FC } from './sources'
-import Cursor from './cursor'
 import ThemeSwitch from './ThemeSwitch'
 import Coords from './coords'
 
@@ -228,7 +227,6 @@ export default function App() {
   return (
     <>
       <Sky lat={skyPos.lat} lng={skyPos.lng} />
-      <Cursor />
       <div className="mapbg">
         <MapView
           globe={globe}
