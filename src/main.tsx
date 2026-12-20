@@ -6,6 +6,8 @@ import './index.css'
 import './map.css'
 import './apple.css'
 import './live.css'
+import './dossier.css'
+import './ui.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
