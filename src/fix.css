@@ -25,3 +25,4 @@
 .obs-tip b { display: block; font-size: 13px; font-weight: 600; color: #ffffff; }
 .obs-tip div { color: #cfd4da; }
 .obs-tip div span { color: #9aa2ab; }
+.mapview, .mapview canvas { touch-action: none !important; }
