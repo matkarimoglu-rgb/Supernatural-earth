@@ -6,6 +6,7 @@ import { addGeoLayers } from './geo'
 import { constantLabels, addTerrain, addTimeLines, applyTheme } from './layers2'
 import { drawIcon, ICON_IDS } from './iconset'
 import { satDescribe } from './satellites'
+import { attachGlobeGesture } from './globeGesture'
 
 const GLASS_RIM = true
 
@@ -153,9 +154,7 @@ export default function MapView(props: Props) {
   const readyRef = useRef(false)
   const rastUrl = useRef<string | null>(null)
   const frame = useRef<Record<string, FC | undefined>>({})
-  const drag = useRef<{ x: number; y: number } | null>(null)
-  const pointerId = useRef<number | null>(null)
-  const moved = useRef(0)
+  const travelRef = useRef(0)
   const p = useRef(props)
   p.current = props
 
@@ -217,38 +216,12 @@ export default function MapView(props: Props) {
     tip.className = 'obs-tip'
     el.appendChild(tip)
 
-    // Вращение глобуса пальцем и мышью: pointer-события работают и на планшете
-    const down = (e: PointerEvent) => {
-      if (!p.current.globe || pointerId.current !== null) return
-      pointerId.current = e.pointerId
-      drag.current = { x: e.clientX, y: e.clientY }
-      moved.current = 0
-    }
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== pointerId.current) return
-      const d = drag.current
-      if (!d || !mapRef.current) return
-      const m = mapRef.current
-      const dx = e.clientX - d.x
-      const dy = e.clientY - d.y
-      drag.current = { x: e.clientX, y: e.clientY }
-      moved.current += Math.abs(dx) + Math.abs(dy)
-      const c = m.getCenter()
-      const k = 360 / (512 * Math.pow(2, m.getZoom()))
-      const cosLat = Math.max(0.2, Math.cos((c.lat * Math.PI) / 180))
-      m.jumpTo({
-        center: [c.lng - (dx * k) / cosLat, Math.max(-85, Math.min(85, c.lat + dy * k))],
-      })
-    }
-    const up = (e: PointerEvent) => {
-      if (e.pointerId !== pointerId.current) return
-      pointerId.current = null
-      drag.current = null
-    }
-    el.addEventListener('pointerdown', down)
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
+    const detachGesture = attachGlobeGesture(
+      el,
+      map,
+      () => p.current.globe,
+      (px) => { travelRef.current = px }
+    )
 
     const onFrame = (e: any) => {
       const d = e.detail as Record<string, FC>
@@ -326,7 +299,7 @@ export default function MapView(props: Props) {
     }
 
     map.on('click', (e) => {
-      if (moved.current > 4) { moved.current = 0; return }
+      if (travelRef.current > 4) { travelRef.current = 0; return }
       const hit = hitAt(e.point)
       if (hit) {
         const id = hit.layer.id
@@ -340,7 +313,7 @@ export default function MapView(props: Props) {
 
     map.on('mousemove', (e) => {
       p.current.onCursor(e.lngLat.lng, e.lngLat.lat)
-      const hit = readyRef.current && !drag.current ? hitAt(e.point) : undefined
+      const hit = readyRef.current ? hitAt(e.point) : undefined
       if (hit) {
         const c = (hit.geometry as any).coordinates
         tip.innerHTML = tipHtml(hit.layer.id, hit.properties, c)
@@ -356,10 +329,7 @@ export default function MapView(props: Props) {
     map.on('moveend', () => sendBounds(map))
 
     return () => {
-      el.removeEventListener('pointerdown', down)
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
+      detachGesture()
       window.removeEventListener('obs-frame', onFrame)
       window.removeEventListener('obs-theme', onTheme)
       readyRef.current = false
