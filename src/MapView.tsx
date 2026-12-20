@@ -3,6 +3,8 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { LAYERS, EMPTY, describe, Sel, Bounds, FC } from './sources'
 import { addGeoLayers } from './geo'
+import { drawIcon, ICON_IDS, EVENT_ICON } from './iconset'
+import { satDescribe } from './satellites'
 
 const GLASS_RIM = true
 
@@ -23,37 +25,30 @@ type Props = {
 }
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty'
-const ICON: Record<string, string> = { planes: 'plane', ships: 'ship', trains: 'train' }
-const COLOR: Record<string, string> = { plane: '#f2f4f6', ship: '#9fe3d6', train: '#ffd166' }
+const ALL: any[] = [...LAYERS, { id: 'sats', label: 'Спутники', paint: {} }]
+const SYMBOL: Record<string, string> = { planes: 'plane', ships: 'ship', trains: 'train', sats: 'sat' }
+const EVENT_MATCH: any = [
+  'match', ['get', 'category'],
+  ...Object.entries(EVENT_ICON).flatMap(([k, v]) => [k, v]),
+  'ev-other',
+]
 
-function makeIcon(kind: string): ImageData {
-  const s = 48
-  const cv = document.createElement('canvas')
-  cv.width = s
-  cv.height = s
-  const c = cv.getContext('2d')!
-  c.translate(s / 2, s / 2)
-  c.fillStyle = COLOR[kind]
-  c.strokeStyle = 'rgba(0,0,0,0.6)'
-  c.lineWidth = 2
-  c.lineJoin = 'round'
-  c.beginPath()
-  if (kind === 'plane') {
-    const pts = [[0, -20], [4, -6], [20, 4], [20, 9], [4, 5], [3, 14], [9, 18], [9, 21], [0, 19], [-9, 21], [-9, 18], [-3, 14], [-4, 5], [-20, 9], [-20, 4], [-4, -6]]
-    pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))
-    c.closePath()
-  } else if (kind === 'ship') {
-    c.moveTo(0, -21); c.lineTo(9, -6); c.lineTo(9, 18); c.lineTo(-9, 18); c.lineTo(-9, -6); c.closePath()
-  } else {
-    c.rect(-9, -15, 18, 30)
+function labelsRuEn(map: maplibregl.Map) {
+  const ru: any = ['coalesce', ['get', 'name:ru'], ['get', 'name:nonlatin'], ['get', 'name']]
+  const expr: any = [
+    'format',
+    ru, {},
+    ['case',
+      ['all', ['has', 'name:en'], ['!=', ['get', 'name:en'], ru]],
+      ['concat', '\n', ['get', 'name:en']],
+      ''],
+    { 'font-scale': 0.8 },
+  ]
+  for (const l of map.getStyle().layers) {
+    if (l.type === 'symbol' && (l.layout as any)?.['text-field']) {
+      try { map.setLayoutProperty(l.id, 'text-field', expr) } catch {}
+    }
   }
-  c.fill()
-  c.stroke()
-  if (kind === 'train') {
-    c.fillStyle = 'rgba(0,0,0,0.55)'
-    c.fillRect(-5, -10, 10, 7)
-  }
-  return c.getImageData(0, 0, s, s)
 }
 
 export default function MapView(props: Props) {
@@ -69,7 +64,7 @@ export default function MapView(props: Props) {
     const map = mapRef.current
     if (!map || !readyRef.current) return
     map.setProjection({ type: p.current.globe ? 'globe' : 'mercator' })
-    for (const l of LAYERS) {
+    for (const l of ALL) {
       const src = map.getSource(l.id) as maplibregl.GeoJSONSource | undefined
       src?.setData((p.current.data[l.id] ?? EMPTY) as any)
       if (map.getLayer(l.id))
@@ -88,7 +83,7 @@ export default function MapView(props: Props) {
     rastUrl.current = url
     if (r) {
       map.addSource('rast', { type: 'raster', tiles: [r.url], tileSize: 256, maxzoom: r.maxzoom, attribution: 'NASA GIBS' })
-      map.addLayer({ id: 'rast', type: 'raster', source: 'rast', paint: { 'raster-opacity': 0.92 } }, LAYERS[0].id)
+      map.addLayer({ id: 'rast', type: 'raster', source: 'rast', paint: { 'raster-opacity': 0.92 } }, ALL[0].id)
     }
   }
 
@@ -103,22 +98,29 @@ export default function MapView(props: Props) {
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
 
     map.on('style.load', () => {
-      for (const k of ['plane', 'ship', 'train']) {
-        if (!map.hasImage(k)) map.addImage(k, makeIcon(k), { pixelRatio: 2 })
+      for (const k of ICON_IDS) {
+        if (!map.hasImage(k)) map.addImage(k, drawIcon(k), { pixelRatio: 2 })
       }
-      for (const l of LAYERS) {
+      for (const l of ALL) {
         map.addSource(l.id, { type: 'geojson', data: EMPTY as any })
-        const ic = ICON[l.id]
-        if (ic) {
+        if (SYMBOL[l.id]) {
           map.addLayer({
-            id: l.id,
-            type: 'symbol',
-            source: l.id,
+            id: l.id, type: 'symbol', source: l.id,
             layout: {
-              'icon-image': ic,
-              'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.75, 8, 1.15],
+              'icon-image': SYMBOL[l.id],
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.5, 8, 0.8],
               'icon-rotate': ['coalesce', ['get', 'track'], ['get', 'cog'], ['get', 'heading'], 0],
               'icon-rotation-alignment': 'map',
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+            },
+          })
+        } else if (l.id === 'events') {
+          map.addLayer({
+            id: l.id, type: 'symbol', source: l.id,
+            layout: {
+              'icon-image': EVENT_MATCH,
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.45, 8, 0.75],
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
             },
@@ -129,12 +131,14 @@ export default function MapView(props: Props) {
         map.on('click', l.id, (e) => {
           const f = e.features?.[0]
           if (!f) return
-          p.current.onSelect(describe(l.id, f.properties, (f.geometry as any).coordinates))
+          const c = (f.geometry as any).coordinates
+          p.current.onSelect(l.id === 'sats' ? satDescribe(f.properties, c) : describe(l.id, f.properties, c))
         })
         map.on('mouseenter', l.id, () => (map.getCanvas().style.cursor = 'pointer'))
         map.on('mouseleave', l.id, () => (map.getCanvas().style.cursor = ''))
       }
 
+      labelsRuEn(map)
       addGeoLayers(map, (s) => p.current.onInfo(s)).catch((e) => console.warn('Слои границ не загружены:', e))
 
       if (GLASS_RIM) {
@@ -157,7 +161,7 @@ export default function MapView(props: Props) {
     })
 
     map.on('click', (e) => {
-      const ids = LAYERS.map((l) => l.id).filter((id) => map.getLayer(id))
+      const ids = ALL.map((l) => l.id).filter((id) => map.getLayer(id))
       if (ids.length && map.queryRenderedFeatures(e.point, { layers: ids }).length) return
       p.current.onPoint(e.lngLat.lng, e.lngLat.lat)
     })
