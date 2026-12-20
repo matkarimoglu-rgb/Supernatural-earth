@@ -4,8 +4,10 @@ import { FC } from './sources'
 export type Raster = { url: string; maxzoom: number } | null
 type Props = { mode: string; onRaster: (r: Raster) => void; onQuakes: (f: FC) => void }
 
+// fixed — дата для слоя, который не меняется по дням (без пропусков)
 const LAYERS = [
-  { id: 'MODIS_Terra_CorrectedReflectance_TrueColor', name: 'Снимок Земли (MODIS)', z: 9, ext: 'jpg' },
+  { id: 'BlueMarble_NextGeneration', name: 'Земля (без пропусков)', z: 8, ext: 'jpg', fixed: '2005-01-01' },
+  { id: 'MODIS_Terra_CorrectedReflectance_TrueColor', name: 'Снимок за день (MODIS)', z: 9, ext: 'jpg' },
   { id: 'VIIRS_SNPP_DayNightBand_ENCC', name: 'Ночные огни (VIIRS)', z: 8, ext: 'png' },
   { id: 'MODIS_Terra_Thermal_Anomalies_All', name: 'Пожары и тепловые аномалии', z: 9, ext: 'png' },
 ]
@@ -23,11 +25,12 @@ export default function SatPanel({ mode, onRaster, onQuakes }: Props) {
   const [date, setDate] = useState(shift(today, -1))
   const [msg, setMsg] = useState('')
   const L = LAYERS[layer]
+  const t = L.fixed ?? date
 
   useEffect(() => {
     onRaster({
       url:
-        'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/' + L.id + '/default/' + date +
+        'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/' + L.id + '/default/' + t +
         '/GoogleMapsCompatible_Level' + L.z + '/{z}/{y}/{x}.' + L.ext,
       maxzoom: L.z,
     })
@@ -68,22 +71,26 @@ export default function SatPanel({ mode, onRaster, onQuakes }: Props) {
           </button>
         ))}
       </div>
-      <input
-        className="input"
-        type="date"
-        max={today}
-        value={date}
-        onChange={(e) => e.target.value && setDate(e.target.value)}
-      />
-      <div className="chips">
-        <button className="chip" onClick={() => setDate(shift(date, -1))}>День назад</button>
-        <button className="chip" onClick={() => date < today && setDate(shift(date, 1))}>День вперёд</button>
-        <button className="chip" onClick={() => setDate(shift(today, -1))}>Вчера</button>
-      </div>
+      {!L.fixed && (
+        <>
+          <input
+            className="input"
+            type="date"
+            max={today}
+            value={date}
+            onChange={(e) => e.target.value && setDate(e.target.value)}
+          />
+          <div className="chips">
+            <button className="chip" onClick={() => setDate(shift(date, -1))}>День назад</button>
+            <button className="chip" onClick={() => date < today && setDate(shift(date, 1))}>День вперёд</button>
+            <button className="chip" onClick={() => setDate(shift(today, -1))}>Вчера</button>
+          </div>
+        </>
+      )}
       {msg && <p className={msg.includes('ошибка') ? 'err' : 'dim'}>{msg}</p>}
       <p className="dim">
-        Источник: NASA GIBS. Это ежедневные снимки, а не видео в реальном времени. Если карта пустая,
-        снимка за эту дату ещё нет, выберите более раннюю.
+        «Земля (без пропусков)» — фоновый снимок Земли. Дневные снимки со спутника имеют чёрные полосы: это
+        участки, которые спутник в этот день не снял. Выберите другой день или фон.
       </p>
     </>
   )
