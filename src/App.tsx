@@ -20,6 +20,7 @@ import { MODULES, Place } from './lib'
 import { LAYERS, runSource, advance, describe, Result, Sel, Bounds, FC } from './sources'
 import Cursor from './cursor'
 import ThemeSwitch from './ThemeSwitch'
+import Coords from './coords'
 
 const SOON = ['DATA VAULT']
 const CHIPS = [...LAYERS.map((l) => ({ id: l.id, label: l.label })), { id: 'sats', label: 'Спутники' }]
@@ -238,7 +239,7 @@ export default function App() {
           point={place}
           target={target}
           onSelect={setSelected}
-          onCursor={(lng, lat) => setCursor([lng, lat])}
+          onCursor={(lng, lat) => window.dispatchEvent(new CustomEvent('obs-cursor', { detail: [lng, lat] }))}
           onPoint={choosePoint}
           onInfo={(s) => setSelected(s as any)}
           onBounds={(b) => {
@@ -311,7 +312,7 @@ export default function App() {
               </div>
             )}
             {searchMsg && <div className="searchmsg">{searchMsg}</div>}
-            <div className="coords">{cursor ? `${cursor[1].toFixed(4)}, ${cursor[0].toFixed(4)}` : '—'}</div>
+            <Coords />
           </main>
         )}
 
