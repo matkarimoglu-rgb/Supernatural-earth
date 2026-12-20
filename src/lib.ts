@@ -1,26 +1,16 @@
 export const MODULES: [string, string][] = [
-  ['COMMAND CENTER', 'Центр управления'],
-  ['LIVE MAP', 'Живая карта'],
-  ['AIR TRAFFIC', 'Авиа-режим'],
-  ['TRAVELER', 'Режим путешественника'],
-  ['MARITIME', 'Морской транспорт'],
-  ['LAND TRANSPORT', 'Наземный транспорт'],
-  ['WEATHER', 'Погода'],
-  ['SATELLITE', 'Спутник'],
+  ['COMMAND CENTER', 'Командный центр: всё вместе'],
+  ['AIR TRAFFIC', 'Самолёты и рейсы'],
+  ['MARITIME', 'Корабли'],
+  ['LAND TRANSPORT', 'Поезда'],
+  ['WEATHER', 'Погода и путешествие'],
+  ['SATELLITE', 'Спутниковые снимки'],
   ['NATURAL EVENTS', 'Природные события'],
-  ['WORLD EVENTS', 'События мира'],
-  ['CITY INTELLIGENCE', 'Города'],
+  ['WORLD EVENTS', 'Новости и видео'],
   ['TIME MACHINE', 'Машина времени'],
-  ['INVESTIGATION', 'Расследования'],
   ['DOSSIER', 'Досье'],
-  ['WATCHLIST', 'Списки наблюдения'],
   ['DATA VAULT', 'Хранилище данных'],
-  ['REPORTS', 'Отчёты'],
-  ['AI ASSISTANT', 'ИИ-помощник'],
-  ['SYSTEM SETTINGS', 'Настройки'],
 ]
-
-export const MAP_MODULES = ['COMMAND CENTER', 'LIVE MAP', 'AIR TRAFFIC', 'TRAVELER', 'NATURAL EVENTS']
 
 export const AIRPORTS: [string, string][] = [
   ['UTTT', 'Ташкент'], ['UUEE', 'Шереметьево'], ['LTFM', 'Стамбул'],
@@ -46,4 +36,4 @@ export function km(aLat: number, aLng: number, bLat: number, bLng: number) {
   return 6371 * 2 * Math.asin(Math.sqrt(h))
 }
 
-export type Place = { name: string; lat: number; lng: number }
+export type Place = { name: string; lat: number; lng: number; short?: string }
