@@ -11,13 +11,11 @@ import NewsPanel from './NewsPanel'
 import SoonPanel from './SoonPanel'
 import LivePanel from './LivePanel'
 import CommandPanel from './CommandPanel'
-import CityPanel from './CityPanel'
-import MoonPanel from './MoonPanel'
 import DossierPage from './DossierPage'
 import FlightCard from './flight'
-import ThemeSwitch from './ThemeSwitch'
-import TopInfo from './TopInfo'
 import SettingsPanel from './SettingsPanel'
+import Header from './Header'
+import InfoSearch from './InfoSearch'
 import { Place } from './lib'
 import { t, useLang } from './i18n'
 import { LAYERS, describe, Result, Sel, Bounds, FC } from './sources'
@@ -50,10 +48,12 @@ function evCatsOf(k: Record<string, boolean>): string[] | null {
   return EONET_KINDS.filter((x) => k[x.k]).flatMap((x) => x.cats)
 }
 
-const TZS = [
-  'UTC', 'Asia/Tashkent', 'Europe/Moscow', 'Europe/London', 'Europe/Berlin', 'Europe/Istanbul',
-  'Asia/Dubai', 'Asia/Almaty', 'Asia/Kolkata', 'Asia/Shanghai', 'Asia/Tokyo',
-  'Australia/Sydney', 'America/New_York', 'America/Chicago', 'America/Los_Angeles',
+const LAYER_CHIPS = [
+  { id: 'quakes', key: 'EQ' },
+  { id: 'planes', key: 'PLANES' },
+  { id: 'ships', key: 'SHIPS' },
+  { id: 'trains', key: 'TRAINS' },
+  { id: 'sats', key: 'SATS' },
 ]
 
 const clock = (d: Date, tz: string) => {
@@ -85,8 +85,8 @@ export default function App() {
   const loader = useDataLoader(vis, bounds, setSearchMsg)
 
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000)
-    return () => clearInterval(t)
+    const tm = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(tm)
   }, [])
 
   const evCats = evCatsOf(kinds)
@@ -145,14 +145,6 @@ export default function App() {
   const icao = selected?.rows.find((r) => r[0] === 'ICAO24')?.[1]
   const allKindsOn = ALL_KINDS.every((k) => kinds[k])
 
-  const LAYER_CHIPS = [
-    { id: 'quakes', key: 'EQ' },
-    { id: 'planes', key: 'PLANES' },
-    { id: 'ships', key: 'SHIPS' },
-    { id: 'trains', key: 'TRAINS' },
-    { id: 'sats', key: 'SATS' },
-  ]
-
   return (
     <>
       {globe ? <Sky lat={skyPos.lat} lng={skyPos.lng} /> : <div className="flatbg" />}
@@ -178,37 +170,24 @@ export default function App() {
         />
       </div>
 
-      <div className={'app' + (infoOpen ? '' : ' closed') + (navMini ? ' mini' : '')}>
-        <header className="glass top">
-          <div className="toprow">
-            <div className="logo">OBSIDIAN</div>
-            <input
-              className="search"
-              placeholder={t('SEARCH')}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && search()}
-            />
-            <select className="search tz small" aria-label={t('TZ')} value={tz} onChange={(e) => setTz(e.target.value)}>
-              {TZS.map((z) => <option key={z} value={z}>{z}</option>)}
-            </select>
-            <div className="utc">{clock(now, tz)}</div>
-            <ThemeSwitch />
-            <div className="utc">{t('SOURCES')}: {loader.okCount}</div>
-            <button className="glow" onClick={loader.updateData} disabled={loader.loading}>
-              {loader.loading ? t('UPDATING') : t('UPDATE')}
-            </button>
-            <button className={'glow' + (loader.live ? ' on' : '')} onClick={() => loader.setLive(!loader.live)}>
-              <i className="dot" />LIVE
-            </button>
-            {loader.live && (
-              <button className="glow" onClick={loader.cycleLiveSec}>
-                {t('EVERY')} {loader.liveSec} {t('SEC')}
-              </button>
-            )}
-          </div>
-          <TopInfo place={place} />
-        </header>
+      {/* key=lang: при смене языка весь интерфейс перерисовывается целиком */}
+      <div key={lang} className={'app' + (infoOpen ? '' : ' closed') + (navMini ? ' mini' : '')}>
+        <Header
+          query={query}
+          setQuery={setQuery}
+          onSearch={search}
+          tz={tz}
+          setTz={setTz}
+          timeText={clock(now, tz)}
+          sources={loader.okCount}
+          loading={loader.loading}
+          onUpdate={loader.updateData}
+          live={loader.live}
+          onLive={() => loader.setLive(!loader.live)}
+          liveSec={loader.liveSec}
+          onCycle={loader.cycleLiveSec}
+          place={place}
+        />
 
         <nav className="glass side">
           <button className="nav navtoggle" title={navMini ? t('EXPAND') : t('COLLAPSE')} onClick={() => setNavMini(!navMini)}>
@@ -269,6 +248,8 @@ export default function App() {
               <button className="chip" onClick={() => setInfoOpen(false)}>{t('HIDE')}</button>
             </div>
 
+            <InfoSearch />
+
             {active === 'COMMAND CENTER' && <CommandPanel place={place} data={loader.data} />}
             {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={(f) => pickFeature('planes', f)} />}
             {active === 'MARITIME' && (
@@ -277,12 +258,7 @@ export default function App() {
             {active === 'LAND TRANSPORT' && (
               <LivePanel kind="trains" items={(loader.data.trains?.features ?? []) as any[]} onPick={pickFeature} />
             )}
-            {active === 'WEATHER' && (
-              <>
-                <p className="dim">{t('WEATHER_HINT')}</p>
-                <TravelerPanel place={place} data={loader.data} onCenter={centerPlace} />
-              </>
-            )}
+            {active === 'WEATHER' && <TravelerPanel place={place} data={loader.data} onCenter={centerPlace} />}
             {active === 'STREET CAMS' && (
               <StreetPanel
                 getBounds={() => bounds.current}
@@ -308,6 +284,23 @@ export default function App() {
                   <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">{t('OPEN')}</a></p>
                 )}
                 {icao && <FlightCard icao={icao} callsign={selected.title} />}
+              </>
+            )}
+
+            {active === 'COMMAND CENTER' && (
+              <>
+                <h2>{t('LAYERS')}</h2>
+                <div className="chips">
+                  {LAYER_CHIPS.map((l) => (
+                    <button
+                      key={l.id}
+                      className={'chip' + (vis[l.id] ? ' on' : '')}
+                      onClick={() => setVis({ ...vis, [l.id]: !vis[l.id] })}
+                    >
+                      {t(l.key)}
+                    </button>
+                  ))}
+                </div>
               </>
             )}
 
