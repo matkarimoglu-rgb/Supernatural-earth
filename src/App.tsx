@@ -73,7 +73,7 @@ export default function App() {
     return () => clearInterval(t)
   }, [])
 
-  // Спутники: TLE грузятся один раз, положение пересчитывается каждые 2 секунды
+    // Спутники: TLE грузятся один раз, положение уходит в карту каждые 2 секунды
   useEffect(() => {
     if (!vis.sats) return
     let timer: any
@@ -83,7 +83,8 @@ export default function App() {
       .then((sats: Sat[]) => {
         if (stop) return
         setSatMsg('Спутников рассчитано: ' + sats.length + ' (CelesTrak, SGP4)')
-        const tick = () => setData((d) => ({ ...d, sats: propagateAll(sats, new Date()) }))
+        const tick = () =>
+          window.dispatchEvent(new CustomEvent('obs-frame', { detail: { sats: propagateAll(sats, new Date()) } }))
         tick()
         timer = setInterval(tick, 2000)
       })
@@ -145,17 +146,15 @@ export default function App() {
     return () => clearInterval(t)
   }, [live, liveSec])
 
-  useEffect(() => {
+    useEffect(() => {
     if (!live) return
     const t = setInterval(() => {
       const b = base.current
       const n = Date.now()
-      setData((d) => {
-        const x = { ...d }
-        if (vis.planes && b.planes) x.planes = advance(b.planes.fc, b.planes.at, n, planeSpeed, planeCourse)
-        if (vis.ships && b.ships) x.ships = advance(b.ships.fc, b.ships.at, n, shipSpeed, shipCourse)
-        return x
-      })
+      const detail: Record<string, FC> = {}
+      if (vis.planes && b.planes) detail.planes = advance(b.planes.fc, b.planes.at, n, planeSpeed, planeCourse)
+      if (vis.ships && b.ships) detail.ships = advance(b.ships.fc, b.ships.at, n, shipSpeed, shipCourse)
+      window.dispatchEvent(new CustomEvent('obs-frame', { detail }))
     }, 1000)
     return () => clearInterval(t)
   }, [live, vis.planes, vis.ships])
@@ -369,4 +368,14 @@ export default function App() {
       </div>
     </>
   )
+}
+.glass {
+  backdrop-filter: blur(12px) saturate(110%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(110%) !important;
+}
+.cur-a { transition: none !important; }
+.chip, .btn, .searchmsg, .coords, .badge, .livebadge {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(40, 43, 48, 0.82) !important;
 }
