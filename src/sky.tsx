@@ -60,9 +60,7 @@ function loadCat(): Promise<Cat> {
         dec: f.geometry.coordinates[1],
       })),
     }))
-    cache.catch(() => {
-      cache = null
-    })
+    cache.catch(() => { cache = null })
   }
   return cache
 }
@@ -77,8 +75,117 @@ export default function Sky({ lat, lng }: { lat: number; lng: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const cat = useRef<Cat | null>(null)
   const pos = useRef({ lat, lng })
-  const draw = useRef<() => void>(() => {})
+  const last = useRef({ lat: 999, lng: 999, w: 0, h: 0, t: 0 })
+  const raf = useRef(0)
   pos.current = { lat, lng }
+
+  // Перерисовка не чаще кадра и только при заметном сдвиге карты или раз в 30 секунд
+  const schedule = (force: boolean) => {
+    if (raf.current) return
+    raf.current = requestAnimationFrame(() => {
+      raf.current = 0
+      draw(force)
+    })
+  }
+
+  const draw = (force: boolean) => {
+    const cv = ref.current
+    const c = cat.current
+    if (!cv || !c) return
+    const ctx = cv.getContext('2d')!
+    const W = window.innerWidth
+    const H = window.innerHeight
+    const p = pos.current
+    const L = last.current
+    const moved = Math.abs(p.lat - L.lat) > 0.5 || Math.abs(p.lng - L.lng) > 0.5
+    const resized = W !== L.w || H !== L.h
+    if (!force && !moved && !resized && Date.now() - L.t < 30000) return
+    last.current = { lat: p.lat, lng: p.lng, w: W, h: H, t: Date.now() }
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    if (cv.width !== W * dpr || cv.height !== H * dpr) {
+      cv.width = W * dpr
+      cv.height = H * dpr
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, W, H)
+
+    const la = Math.max(-89, Math.min(89, p.lat))
+    const phi = la * R
+    const lst = lstDeg(p.lng, Date.now())
+    const az0 = Math.PI
+    const alt0 = 38 * R
+    const sc = Math.max(W, H) * 0.42
+
+    const proj = (ra: number, dec: number) => {
+      const ha = (lst - ra) * R
+      const d = dec * R
+      const sinAlt = Math.sin(d) * Math.sin(phi) + Math.cos(d) * Math.cos(phi) * Math.cos(ha)
+      const alt = Math.asin(sinAlt)
+      const az = Math.atan2(
+        -Math.sin(ha) * Math.cos(d),
+        Math.sin(d) * Math.cos(phi) - Math.cos(d) * Math.sin(phi) * Math.cos(ha)
+      )
+      const dd = az - az0
+      const cosc = Math.sin(alt0) * sinAlt + Math.cos(alt0) * Math.cos(alt) * Math.cos(dd)
+      const k = 2 / (1 + cosc)
+      return {
+        x: W / 2 + k * Math.cos(alt) * Math.sin(dd) * sc,
+        y: H / 2 - k * (Math.cos(alt0) * sinAlt - Math.sin(alt0) * Math.cos(alt) * Math.cos(dd)) * sc,
+        alt,
+      }
+    }
+
+    // Линии созвездий одним путём
+    ctx.lineWidth = 1
+    ctx.strokeStyle = 'rgba(215,218,222,0.26)'
+    ctx.beginPath()
+    for (const ln of c.lines) {
+      let pen = false
+      for (const [ra, dec] of ln) {
+        const q = proj(ra, dec)
+        if (q.alt < 0) { pen = false; continue }
+        if (!pen) { ctx.moveTo(q.x, q.y); pen = true } else ctx.lineTo(q.x, q.y)
+      }
+    }
+    ctx.stroke()
+
+    // Звёзды без теней: яркие получают мягкий ореол из второго круга
+    ctx.font = '11px Inter, system-ui, sans-serif'
+    ctx.textBaseline = 'middle'
+    for (const s of c.stars) {
+      const q = proj(s.ra, s.dec)
+      if (q.alt < 0) continue
+      const r = Math.max(0.5, 2.4 - 0.38 * s.mag)
+      const a = Math.max(0.35, 1 - s.mag / 8)
+      if (s.mag < 2) {
+        ctx.globalAlpha = a * 0.25
+        ctx.beginPath()
+        ctx.arc(q.x, q.y, r * 2.6, 0, Math.PI * 2)
+        ctx.fillStyle = '#fff'
+        ctx.fill()
+      }
+      ctx.globalAlpha = a
+      ctx.beginPath()
+      ctx.arc(q.x, q.y, r, 0, Math.PI * 2)
+      ctx.fillStyle = '#fff'
+      ctx.fill()
+      ctx.globalAlpha = 1
+      if (s.name && s.mag < 3.2) {
+        ctx.fillStyle = 'rgba(205,210,216,0.72)'
+        ctx.fillText(s.name, q.x + r + 5, q.y)
+      }
+    }
+
+    ctx.font = '10px Inter, system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = 'rgba(190,196,203,0.45)'
+    for (const l of c.labels) {
+      const q = proj(l.ra, l.dec)
+      if (q.alt > 0) ctx.fillText(String(l.name).toUpperCase(), q.x, q.y)
+    }
+    ctx.textAlign = 'start'
+  }
 
   useEffect(() => {
     let alive = true
@@ -86,117 +193,22 @@ export default function Sky({ lat, lng }: { lat: number; lng: number }) {
       .then((c) => {
         if (!alive) return
         cat.current = c
-        draw.current()
+        schedule(true)
       })
       .catch((e) => console.warn('Каталог звёзд не загружен:', e))
-    return () => {
-      alive = false
-    }
-  }, [])
-
-  useEffect(() => {
-    const cv = ref.current!
-    const ctx = cv.getContext('2d')!
-
-    draw.current = () => {
-      const dpr = window.devicePixelRatio || 1
-      const W = window.innerWidth
-      const H = window.innerHeight
-      cv.width = W * dpr
-      cv.height = H * dpr
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      ctx.clearRect(0, 0, W, H)
-      const c = cat.current
-      if (!c) return
-
-      const la = Math.max(-89, Math.min(89, pos.current.lat))
-      const lst = lstDeg(pos.current.lng, Date.now())
-      const phi = la * R
-      const az0 = Math.PI
-      const alt0 = 38 * R
-      const sc = Math.max(W, H) * 0.42
-
-      const proj = (ra: number, dec: number) => {
-        const ha = (lst - ra) * R
-        const d = dec * R
-        const sinAlt = Math.sin(d) * Math.sin(phi) + Math.cos(d) * Math.cos(phi) * Math.cos(ha)
-        const alt = Math.asin(sinAlt)
-        const az = Math.atan2(
-          -Math.sin(ha) * Math.cos(d),
-          Math.sin(d) * Math.cos(phi) - Math.cos(d) * Math.sin(phi) * Math.cos(ha)
-        )
-        const dd = az - az0
-        const cosc = Math.sin(alt0) * sinAlt + Math.cos(alt0) * Math.cos(alt) * Math.cos(dd)
-        const k = 2 / (1 + cosc)
-        return {
-          x: W / 2 + k * Math.cos(alt) * Math.sin(dd) * sc,
-          y: H / 2 - k * (Math.cos(alt0) * sinAlt - Math.sin(alt0) * Math.cos(alt) * Math.cos(dd)) * sc,
-          alt,
-        }
-      }
-
-      ctx.lineWidth = 1
-      ctx.strokeStyle = 'rgba(215,218,222,0.26)'
-      ctx.beginPath()
-      for (const ln of c.lines) {
-        let pen = false
-        for (const [ra, dec] of ln) {
-          const p = proj(ra, dec)
-          if (p.alt < 0) {
-            pen = false
-            continue
-          }
-          if (!pen) {
-            ctx.moveTo(p.x, p.y)
-            pen = true
-          } else ctx.lineTo(p.x, p.y)
-        }
-      }
-      ctx.stroke()
-
-      ctx.font = '11px Inter, system-ui, sans-serif'
-      ctx.textBaseline = 'middle'
-      for (const s of c.stars) {
-        const p = proj(s.ra, s.dec)
-        if (p.alt < 0) continue
-        const r = Math.max(0.5, 2.4 - 0.38 * s.mag)
-        ctx.globalAlpha = Math.max(0.35, 1 - s.mag / 8)
-        ctx.shadowColor = 'rgba(255,255,255,0.8)'
-        ctx.shadowBlur = s.mag < 2 ? 8 : 0
-        ctx.fillStyle = '#fff'
-        ctx.beginPath()
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.shadowBlur = 0
-        ctx.globalAlpha = 1
-        if (s.name && s.mag < 3.2) {
-          ctx.fillStyle = 'rgba(205,210,216,0.72)'
-          ctx.fillText(s.name, p.x + r + 5, p.y)
-        }
-      }
-
-      ctx.font = '10px Inter, system-ui, sans-serif'
-      ctx.textAlign = 'center'
-      ctx.fillStyle = 'rgba(190,196,203,0.45)'
-      for (const l of c.labels) {
-        const p = proj(l.ra, l.dec)
-        if (p.alt > 0) ctx.fillText(String(l.name).toUpperCase(), p.x, p.y)
-      }
-      ctx.textAlign = 'start'
-    }
-
-    draw.current()
-    const t = setInterval(() => draw.current(), 30000)
-    const onResize = () => draw.current()
+    const t = setInterval(() => schedule(true), 30000)
+    const onResize = () => schedule(true)
     window.addEventListener('resize', onResize)
     return () => {
+      alive = false
       clearInterval(t)
       window.removeEventListener('resize', onResize)
+      cancelAnimationFrame(raf.current)
     }
   }, [])
 
   useEffect(() => {
-    draw.current()
+    schedule(false)
   }, [lat, lng])
 
   return <canvas ref={ref} className="sky" />
