@@ -1,0 +1,21 @@
+.obsHead {
+  position: relative !important; display: flex !important; flex-direction: column !important;
+  gap: 10px; padding: 12px 16px !important; height: auto !important;
+  overflow: visible !important; clip-path: none !important;
+}
+.obsRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.obsRow1 .logo { margin-right: 6px; }
+.obsRow1 .search { flex: 1 1 240px; min-width: 160px; }
+.obsRow1 select.tz {
+  width: auto; max-width: 160px; height: 32px; font-size: 11px; padding: 4px 8px; flex: none;
+}
+.obsRow1 .utc { flex: none; font-size: 12px; }
+.obsRow2 { justify-content: space-between; }
+.obsRow2 .hstats { flex: 1 1 auto; }
+.obsActions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+@media (max-width: 800px) {
+  .obsHead { padding: 8px 10px !important; }
+  .obsRow1 .search { flex-basis: 100%; order: 1; }
+  .obsRow2 { flex-direction: column; align-items: stretch; }
+}
