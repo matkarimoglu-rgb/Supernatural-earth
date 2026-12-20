@@ -228,6 +228,7 @@ export default function App() {
   return (
     <>
       <Sky lat={skyPos.lat} lng={skyPos.lng} />
+      <Cursor />
       <div className="mapbg">
         <MapView
           globe={globe}
@@ -261,6 +262,7 @@ export default function App() {
             {TZS.map((z) => <option key={z} value={z}>{z}</option>)}
           </select>
           <div className="utc">{clock(now, tz)}</div>
+          <ThemeSwitch />
           <div className="utc">Источников: {okCount}</div>
           <button className="btn" onClick={updateData} disabled={loading}>
             {loading ? 'UPDATING...' : 'UPDATE DATA'}
