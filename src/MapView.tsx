@@ -3,6 +3,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { LAYERS, EMPTY, describe, Sel, Bounds, FC } from './sources'
 import { addGeoLayers } from './geo'
+import { constantLabels, addTerrain, addTimeLines } from './layers2'
 import { drawIcon, ICON_IDS, EVENT_ICON } from './iconset'
 import { satDescribe } from './satellites'
 
@@ -27,6 +28,11 @@ type Props = {
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty'
 const ALL: any[] = [...LAYERS, { id: 'sats', label: 'Спутники', paint: {} }]
 const SYMBOL: Record<string, string> = { planes: 'plane', ships: 'ship', trains: 'train', sats: 'sat' }
+// Высота над поверхностью в метрах: самолёты и спутники «висят» над рельефом
+const ELEV: Record<string, any> = {
+  planes: ['coalesce', ['get', 'alt'], 0],
+  sats: ['*', ['coalesce', ['get', 'alt'], 0], 1000],
+}
 const EVENT_MATCH: any = [
   'match', ['get', 'category'],
   ...Object.entries(EVENT_ICON).flatMap(([k, v]) => [k, v]),
@@ -113,7 +119,9 @@ export default function MapView(props: Props) {
               'icon-rotation-alignment': 'map',
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
-            },
+              'symbol-z-elevate': true,
+            } as any,
+            paint: { 'symbol-z-offset': ELEV[l.id] ?? 0 } as any,
           })
         } else if (l.id === 'events') {
           map.addLayer({
@@ -128,17 +136,12 @@ export default function MapView(props: Props) {
         } else {
           map.addLayer({ id: l.id, type: 'circle', source: l.id, paint: l.paint })
         }
-        map.on('click', l.id, (e) => {
-          const f = e.features?.[0]
-          if (!f) return
-          const c = (f.geometry as any).coordinates
-          p.current.onSelect(l.id === 'sats' ? satDescribe(f.properties, c) : describe(l.id, f.properties, c))
-        })
-        map.on('mouseenter', l.id, () => (map.getCanvas().style.cursor = 'pointer'))
-        map.on('mouseleave', l.id, () => (map.getCanvas().style.cursor = ''))
       }
 
       labelsRuEn(map)
+      constantLabels(map)
+      addTerrain(map)
+      addTimeLines(map)
       addGeoLayers(map, (s) => p.current.onInfo(s)).catch((e) => console.warn('Слои границ не загружены:', e))
 
       if (GLASS_RIM) {
@@ -160,11 +163,25 @@ export default function MapView(props: Props) {
       sendBounds(map)
     })
 
+    // Один обработчик клика с областью 16×16 пикселей: мелкие значки срабатывают надёжно
     map.on('click', (e) => {
       const ids = ALL.map((l) => l.id).filter((id) => map.getLayer(id))
-      if (ids.length && map.queryRenderedFeatures(e.point, { layers: ids }).length) return
+      const box: [[number, number], [number, number]] = [
+        [e.point.x - 8, e.point.y - 8],
+        [e.point.x + 8, e.point.y + 8],
+      ]
+      const hit = ids.length ? map.queryRenderedFeatures(box, { layers: ids })[0] : undefined
+      if (hit) {
+        const layer = hit.layer.id
+        const c = (hit.geometry as any).coordinates
+        p.current.onSelect(
+          layer === 'sats' ? satDescribe(hit.properties, c) : describe(layer, hit.properties, c)
+        )
+        return
+      }
       p.current.onPoint(e.lngLat.lng, e.lngLat.lat)
     })
+    map.on('mouseenter', 'planes', () => (map.getCanvas().style.cursor = 'none'))
     map.on('moveend', () => sendBounds(map))
     map.on('mousemove', (e) => p.current.onCursor(e.lngLat.lng, e.lngLat.lat))
 
