@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Place } from './lib'
 
 const NEWS: [string, string][] = [
+  ['all', 'Все источники'],
   ['google', 'Google News'], ['bbc', 'BBC World'], ['bbcru', 'BBC Русская'],
   ['cnn', 'CNN'], ['aljazeera', 'Al Jazeera'],
 ]
@@ -17,12 +18,12 @@ const fmt = (s: string) => {
 
 export default function NewsPanel({ place }: { place: Place | null }) {
   const [mode, setMode] = useState<'news' | 'video'>('news')
-  const [src, setSrc] = useState('google')
+  const [src, setSrc] = useState('all')
   const [q, setQ] = useState('')
   const [lang, setLang] = useState('ru')
   const [items, setItems] = useState<any[]>([])
   const [msg, setMsg] = useState('')
-  const topic = place ? place.short || place.name.split(',')[0] : ''
+  const topic = place ? (place.short || place.name.split(',')[0]).trim() : ''
 
   async function load(s: string, query: string, l: string) {
     setMsg('Загрузка...')
@@ -44,17 +45,14 @@ export default function NewsPanel({ place }: { place: Place | null }) {
   }
 
   useEffect(() => {
-    if (topic) {
-      setMode('news')
-      setSrc('google')
-      setQ(topic)
-      load('google', topic, lang)
-    } else {
-      load('google', '', lang)
-    }
+    setMode('news')
+    setSrc('all')
+    setQ(topic)
+    load('all', topic, lang)
   }, [topic])
 
   const list = mode === 'news' ? NEWS : VIDEO
+  const searchable = src === 'all' || src === 'google'
 
   return (
     <>
@@ -63,9 +61,9 @@ export default function NewsPanel({ place }: { place: Place | null }) {
         {topic ? 'Новости по точке: ' + topic + '. Нажмите на карту, чтобы выбрать другую.' : 'Нажмите на карту, чтобы получить новости по точке.'}
       </p>
       <div className="chips">
-        <button className={'chip' + (mode === 'news' ? ' on' : '')} onClick={() => { setMode('news'); setSrc('google'); load('google', q, lang) }}>Новости</button>
+        <button className={'chip' + (mode === 'news' ? ' on' : '')} onClick={() => { setMode('news'); setSrc('all'); load('all', q, lang) }}>Новости</button>
         <button className={'chip' + (mode === 'video' ? ' on' : '')} onClick={() => { setMode('video'); setSrc('ytbbc'); load('ytbbc', q, lang) }}>Видео</button>
-        {topic && <button className="chip" onClick={() => { setQ(''); setMode('news'); setSrc('google'); load('google', '', lang) }}>Весь мир</button>}
+        <button className="chip" onClick={() => { setQ(''); setMode('news'); setSrc('all'); load('all', '', lang) }}>Весь мир</button>
       </div>
       <div className="chips">
         {list.map(([id, name]) => (
@@ -74,7 +72,7 @@ export default function NewsPanel({ place }: { place: Place | null }) {
           </button>
         ))}
       </div>
-      {src === 'google' && (
+      {searchable && (
         <>
           <input
             className="input"
@@ -82,12 +80,12 @@ export default function NewsPanel({ place }: { place: Place | null }) {
             value={q}
             placeholder="Тема, например: Ташкент или землетрясение"
             onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && load('google', q, lang)}
+            onKeyDown={(e) => e.key === 'Enter' && load(src, q, lang)}
           />
           <div className="chips">
-            <button className={'chip' + (lang === 'ru' ? ' on' : '')} onClick={() => { setLang('ru'); load('google', q, 'ru') }}>RU</button>
-            <button className={'chip' + (lang === 'en' ? ' on' : '')} onClick={() => { setLang('en'); load('google', q, 'en') }}>EN</button>
-            <button className="chip on" onClick={() => load('google', q, lang)}>Найти</button>
+            <button className={'chip' + (lang === 'ru' ? ' on' : '')} onClick={() => { setLang('ru'); load(src, q, 'ru') }}>RU</button>
+            <button className={'chip' + (lang === 'en' ? ' on' : '')} onClick={() => { setLang('en'); load(src, q, 'en') }}>EN</button>
+            <button className="chip on" onClick={() => load(src, q, lang)}>Найти</button>
           </div>
         </>
       )}
