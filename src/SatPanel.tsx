@@ -7,7 +7,6 @@ type Props = { mode: string; onRaster: (r: Raster) => void; onQuakes: (f: FC) =>
 // fixed — дата для слоя, который не меняется по дням (без пропусков)
 const LAYERS = [
   { id: 'BlueMarble_NextGeneration', name: 'Земля (без пропусков)', z: 8, ext: 'jpg', fixed: '2005-01-01' },
-  { id: 'MODIS_Terra_CorrectedReflectance_TrueColor', name: 'Снимок за день (MODIS)', z: 9, ext: 'jpg' },
   { id: 'VIIRS_SNPP_DayNightBand_ENCC', name: 'Ночные огни (VIIRS)', z: 8, ext: 'png' },
   { id: 'MODIS_Terra_Thermal_Anomalies_All', name: 'Пожары и тепловые аномалии', z: 9, ext: 'png' },
 ]
