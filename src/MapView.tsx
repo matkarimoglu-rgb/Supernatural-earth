@@ -3,8 +3,8 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { LAYERS, EMPTY, describe, Sel, Bounds, FC } from './sources'
 import { addGeoLayers } from './geo'
-import { constantLabels, addTerrain, addTimeLines, applyTheme } from './layers2'
-import { drawIcon, ICON_IDS } from './iconset'
+import { addTerrain, addTimeLines, applyTheme } from './layers2'
+import { drawIcon, ICON_IDS, EVENT_ICON } from './iconset'
 import { satDescribe } from './satellites'
 import { attachGlobeGesture } from './globeGesture'
 
@@ -32,7 +32,24 @@ const ALL: any[] = [
   { id: 'sats', label: 'Спутники', paint: {} },
   { id: 'cams', label: 'Камеры', paint: {} },
 ]
-const SYMBOL: Record<string, string> = { planes: 'plane', ships: 'ship', trains: 'train', sats: 'sat', cams: 'cam' }
+
+const EVENT_MATCH: any = [
+  'match', ['get', 'category'],
+  ...Object.entries(EVENT_ICON).flatMap(([k, v]) => [k, v]),
+  'ev-other',
+]
+
+// Какая иконка у какого слоя
+const ICON: Record<string, any> = {
+  quakes: ['step', ['get', 'mag'], 'q-low', 3, 'q-mid', 5, 'q-hi', 6, 'q-max'],
+  events: EVENT_MATCH,
+  planes: 'plane',
+  ships: 'ship',
+  trains: 'train',
+  sats: 'sat',
+  cams: 'cam',
+}
+
 const ELEV: Record<string, any> = {
   planes: ['coalesce', ['get', 'alt'], 0],
   sats: ['*', ['coalesce', ['get', 'alt'], 0], 1000],
@@ -50,6 +67,26 @@ function labelsRuEn(map: maplibregl.Map) {
     if (l.type === 'symbol' && (l.layout as any)?.['text-field']) {
       try { map.setLayoutProperty(l.id, 'text-field', expr) } catch {}
     }
+  }
+}
+
+// Подписи растут и уменьшаются вместе с масштабом глобуса
+function scaleLabels(map: maplibregl.Map) {
+  for (const l of map.getStyle().layers) {
+    if (l.type !== 'symbol' || !(l.layout as any)?.['text-field']) continue
+    const id = l.id
+    const base = /country/i.test(id) ? 15
+      : /state|province|region/i.test(id) ? 11
+      : /place|city|town|village|capital/i.test(id) ? 12
+      : 10
+    try {
+      map.setLayoutProperty(id, 'text-size', [
+        'interpolate', ['linear'], ['zoom'],
+        1, base * 0.45,
+        5, base * 0.8,
+        9, base,
+      ])
+    } catch {}
   }
 }
 
@@ -147,6 +184,9 @@ function tipHtml(layer: string, p: any, c: number[]): string {
   return ''
 }
 
+const fmtKm = (x: number) =>
+  x >= 1000 ? Math.round(x).toLocaleString('ru-RU') + ' км' : x.toFixed(1) + ' км'
+
 export default function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -155,6 +195,7 @@ export default function MapView(props: Props) {
   const rastUrl = useRef<string | null>(null)
   const frame = useRef<Record<string, FC | undefined>>({})
   const travelRef = useRef(0)
+  const hudRef = useRef<HTMLDivElement | null>(null)
   const p = useRef(props)
   p.current = props
 
@@ -164,15 +205,33 @@ export default function MapView(props: Props) {
     const g = p.current.globe
     try { map.setProjection({ type: g ? 'globe' : 'mercator' }) } catch {}
     if (g) {
+      // В 3D жесты обрабатывает globeGesture: вращение и пинч
       map.dragPan.disable()
       map.dragRotate.disable()
       map.touchPitch.disable()
+      map.touchZoomRotate.disable()
+      map.scrollZoom.enable()
     } else {
       map.dragPan.enable()
       map.dragRotate.enable()
       map.touchPitch.enable()
+      map.touchZoomRotate.enable()
+      map.scrollZoom.enable()
       if (map.getPitch() || map.getBearing()) map.easeTo({ pitch: 0, bearing: 0, duration: 400 })
     }
+    updateHud()
+  }
+
+  const updateHud = () => {
+    const map = mapRef.current
+    const hud = hudRef.current
+    if (!map || !hud) return
+    const z = map.getZoom()
+    const lat = map.getCenter().lat
+    // Метров в одном пикселе экрана (мир 512 пикселей на уровне 0)
+    const mpp = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * Math.pow(2, z))
+    const h = (box.current?.clientHeight ?? 0) * mpp / 1000
+    hud.textContent = `Уровень ${z.toFixed(1)} · по высоте экрана ≈ ${fmtKm(h)}`
   }
 
   const apply = () => {
@@ -210,11 +269,17 @@ export default function MapView(props: Props) {
     const map = new maplibregl.Map({ container: box.current!, style: STYLE, center: [64.5, 41.3], zoom: 2 })
     mapRef.current = map
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
+    map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: 'metric' }), 'bottom-left')
 
     const el = box.current!
     const tip = document.createElement('div')
     tip.className = 'obs-tip'
     el.appendChild(tip)
+
+    const hud = document.createElement('div')
+    hud.className = 'obs-hud'
+    el.appendChild(hud)
+    hudRef.current = hud
 
     const detachGesture = attachGlobeGesture(
       el,
@@ -241,29 +306,27 @@ export default function MapView(props: Props) {
       for (const l of ALL) {
         try {
           map.addSource(l.id, { type: 'geojson', data: EMPTY as any })
-          if (SYMBOL[l.id]) {
-            map.addLayer({
-              id: l.id, type: 'symbol', source: l.id,
-              layout: {
-                'icon-image': SYMBOL[l.id],
-                'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.5, 8, 0.8],
-                'icon-rotate': ['coalesce', ['get', 'track'], ['get', 'cog'], ['get', 'heading'], 0],
-                'icon-rotation-alignment': 'map',
-                'icon-allow-overlap': true,
-                'icon-ignore-placement': true,
-              },
-            })
-            try { map.setPaintProperty(l.id, 'symbol-z-offset', ELEV[l.id] ?? 0) } catch {}
-          } else {
-            map.addLayer({ id: l.id, type: 'circle', source: l.id, paint: l.paint })
-          }
+          map.addLayer({
+            id: l.id,
+            type: 'symbol',
+            source: l.id,
+            layout: {
+              'icon-image': ICON[l.id],
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.5, 8, 0.9],
+              'icon-rotate': ['coalesce', ['get', 'track'], ['get', 'cog'], ['get', 'heading'], 0],
+              'icon-rotation-alignment': 'map',
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+            },
+          })
+          try { map.setPaintProperty(l.id, 'symbol-z-offset', ELEV[l.id] ?? 0) } catch {}
         } catch (err) {
           console.warn('Слой не добавлен:', l.id, err)
         }
       }
 
       labelsRuEn(map)
-      constantLabels(map)
+      scaleLabels(map)
       addTerrain(map)
       addTimeLines(map)
       addGeoLayers(map, (s) => p.current.onInfo(s)).catch((err) => console.warn('Слои границ не загружены:', err))
@@ -287,6 +350,7 @@ export default function MapView(props: Props) {
       applyRaster()
       applyTheme(map, localStorage.getItem('obsidian.theme') || 'glass')
       sendBounds(map)
+      updateHud()
     })
 
     const hitAt = (pt: maplibregl.Point) => {
@@ -313,7 +377,7 @@ export default function MapView(props: Props) {
 
     map.on('mousemove', (e) => {
       p.current.onCursor(e.lngLat.lng, e.lngLat.lat)
-      const hit = readyRef.current ? hitAt(e.point) : undefined
+      const hit = readyRef.current && travelRef.current < 2 ? hitAt(e.point) : undefined
       if (hit) {
         const c = (hit.geometry as any).coordinates
         tip.innerHTML = tipHtml(hit.layer.id, hit.properties, c)
@@ -326,7 +390,9 @@ export default function MapView(props: Props) {
         tip.style.display = 'none'
       }
     })
-    map.on('moveend', () => sendBounds(map))
+
+    map.on('moveend', () => { sendBounds(map); updateHud() })
+    map.on('zoom', updateHud)
 
     return () => {
       detachGesture()
@@ -334,8 +400,10 @@ export default function MapView(props: Props) {
       window.removeEventListener('obs-theme', onTheme)
       readyRef.current = false
       markerRef.current = null
+      hudRef.current = null
       map.remove()
       tip.remove()
+      hud.remove()
     }
   }, [])
 
