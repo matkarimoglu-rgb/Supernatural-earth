@@ -26,3 +26,9 @@
 .obs-tip div { color: #cfd4da; }
 .obs-tip div span { color: #9aa2ab; }
 .mapview, .mapview canvas { touch-action: none !important; }
+.obs-hud {
+  position: absolute; left: 12px; bottom: 44px; z-index: 4; pointer-events: none;
+  font-size: 12px; color: #e6e9ed; font-variant-numeric: tabular-nums;
+  background: rgba(40, 43, 48, 0.82); border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px; padding: 6px 10px;
+}
