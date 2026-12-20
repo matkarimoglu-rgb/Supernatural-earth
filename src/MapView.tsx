@@ -6,17 +6,15 @@ import { addGeoLayers } from './geo'
 import { addTerrain, addTimeLines, applyTheme } from './layers2'
 import { drawIcon, ICON_IDS, EVENT_ICON } from './iconset'
 import { satDescribe } from './satellites'
-import { attachGlobeGesture } from './globeGesture'
+import { tx } from './lang'
 
 const GLASS_RIM = true
-
-type Raster = { url: string; maxzoom: number } | null
 
 type Props = {
   globe: boolean
   data: Record<string, FC>
   vis: Record<string, boolean>
-  raster: Raster
+  hist: FC | null
   point: { lat: number; lng: number } | null
   target: { lng: number; lat: number; zoom: number; n: number } | null
   evCats: string[] | null
@@ -27,21 +25,20 @@ type Props = {
   onBounds: (b: Bounds) => void
   onPoint: (lng: number, lat: number) => void
   onInfo: (s: any) => void
+  onHist: (name: string) => void
 }
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty'
 const ALL: any[] = [
   ...LAYERS,
-  { id: 'sats', label: 'Спутники', paint: {} },
-  { id: 'cams', label: 'Камеры', paint: {} },
+  { id: 'sats', label: '', paint: {} },
+  { id: 'cams', label: '', paint: {} },
 ]
-
 const EVENT_MATCH: any = [
   'match', ['get', 'category'],
   ...Object.entries(EVENT_ICON).flatMap(([k, v]) => [k, v]),
   'ev-other',
 ]
-
 const ICON: Record<string, any> = {
   quakes: ['step', ['get', 'mag'], 'q-low', 3, 'q-mid', 5, 'q-hi', 6, 'q-max'],
   events: EVENT_MATCH,
@@ -51,7 +48,6 @@ const ICON: Record<string, any> = {
   sats: 'sat',
   cams: 'cam',
 }
-
 const ELEV: Record<string, any> = {
   planes: ['coalesce', ['get', 'alt'], 0],
   sats: ['*', ['coalesce', ['get', 'alt'], 0], 1000],
@@ -59,7 +55,6 @@ const ELEV: Record<string, any> = {
 
 const NAME_RU: any = ['coalesce', ['get', 'name:ru'], ['get', 'name:nonlatin'], ['get', 'name']]
 
-// Подписи карты: на русском с английским под ним, или только английский
 function setLabels(map: maplibregl.Map, lang: 'ru' | 'en') {
   const expr: any = lang === 'en'
     ? ['coalesce', ['get', 'name:en'], ['get', 'name']]
@@ -85,128 +80,78 @@ function scaleLabels(map: maplibregl.Map) {
       : /place|city|town|village|capital/i.test(id) ? 12
       : 10
     try {
-      map.setLayoutProperty(id, 'text-size', [
-        'interpolate', ['linear'], ['zoom'],
-        1, base * 0.45,
-        5, base * 0.8,
-        9, base,
-      ])
+      map.setLayoutProperty(id, 'text-size', ['interpolate', ['linear'], ['zoom'], 1, base * 0.45, 5, base * 0.8, 9, base])
     } catch {}
   }
 }
 
 const esc = (s: any) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as any)[c])
-const row = (k: string, v: any) => `<div><span>${esc(k)}:</span> ${esc(v)}</div>`
-const ll = (c: number[]) => c[1].toFixed(3) + ', ' + c[0].toFixed(3)
-const kn = (v: any) => (v == null || v >= 102 ? 'н/д' : v + ' уз')
 const dt = (v: any) => {
   const d = new Date(typeof v === 'number' ? v : Number(v) || v)
   return isNaN(+d) ? 'н/д' : d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
 }
 
+function tipHtml(layer: string, p: any, c: number[]): string {
+  const r = (k: string, v: any) => `<div><span>${esc(k)}:</span> ${esc(v)}</div>`
+  const ll = c[1].toFixed(3) + ', ' + c[0].toFixed(3)
+  const C = tx('Координаты', 'Coordinates')
+  const S = tx('Источник', 'Source')
+  const SP = tx('Скорость', 'Speed')
+  const AL = tx('Высота', 'Altitude')
+  if (layer === 'quakes')
+    return `<b>M${esc(p.mag)} ${esc(p.place)}</b>` +
+      r(tx('Глубина', 'Depth'), c[2] + ' км') + r(tx('Время', 'Time'), dt(p.time)) + r(C, ll) +
+      r(tx('Цунами', 'Tsunami'), p.tsunami ? tx('да', 'yes') : tx('нет', 'no')) +
+      (p.felt ? r(tx('Ощутили', 'Felt by'), p.felt + ' ' + tx('чел.', 'people')) : '') + r(S, 'USGS')
+  if (layer === 'events')
+    return `<b>${esc(p.category)}</b><div>${esc(p.title)}</div>` +
+      r(tx('Дата', 'Date'), String(p.date).slice(0, 16).replace('T', ' ')) + r(C, ll) + r(S, 'NASA EONET')
+  if (layer === 'planes')
+    return `<b>${esc(p.callsign || p.icao)}</b><div>${tx('Самолёт', 'Aircraft')}</div>` +
+      r(AL, p.alt == null ? tx('н/д', 'n/a') : Math.round(p.alt) + ' м') +
+      r(SP, p.speed == null ? tx('н/д', 'n/a') : p.speed + ' км/ч') +
+      r(tx('Статус', 'Status'), p.ground ? tx('на земле', 'on ground') : tx('в полёте', 'in flight')) + r(C, ll)
+  if (layer === 'ships')
+    return `<b>${tx('Судно', 'Vessel')} MMSI ${esc(p.mmsi)}</b>` +
+      r(SP, p.sog == null || p.sog >= 102 ? tx('н/д', 'n/a') : p.sog + ' уз') + r(C, ll)
+  if (layer === 'trains')
+    return `<b>${tx('Поезд', 'Train')} № ${esc(p.train)}</b>` + r(SP, (p.speed ?? tx('н/д', 'n/a')) + ' км/ч') + r(C, ll)
+  if (layer === 'sats')
+    return `<b>${esc(p.name)}</b><div>${tx('Спутник', 'Satellite')}</div>` +
+      r(AL, p.alt + ' км') + r(SP, p.speed + ' км/ч') + r(C, ll)
+  if (layer === 'cams')
+    return `<b>${tx('Фото с улицы', 'Street photo')}</b>` + r(tx('Дата', 'Date'), dt(p.captured)) +
+      r(tx('Автор', 'Author'), p.creator || tx('н/д', 'n/a'))
+  return ''
+}
+
 function camDescribe(p: any): Sel {
   return {
-    title: 'Фото с улицы',
+    title: tx('Фото с улицы', 'Street photo'),
     rows: [
-      ['Тип', 'уличное фото'],
-      ['Дата', dt(p.captured)],
-      ['Автор', p.creator || 'н/д'],
-      ['Направление', p.track == null ? 'н/д' : Math.round(p.track) + '°'],
-      ['Источник', 'Mapillary (CC BY-SA)'],
+      [tx('Дата', 'Date'), dt(p.captured)],
+      [tx('Автор', 'Author'), p.creator || tx('н/д', 'n/a')],
+      [tx('Направление', 'Direction'), p.track == null ? tx('н/д', 'n/a') : Math.round(p.track) + '°'],
+      [tx('Источник', 'Source'), 'Mapillary (CC BY-SA)'],
     ],
     url: 'https://www.mapillary.com/app/?pKey=' + p.id,
   }
 }
 
-function tipHtml(layer: string, p: any, c: number[]): string {
-  if (layer === 'quakes') {
-    const t = p.time ? new Date(p.time).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : 'н/д'
-    return (
-      `<b>Землетрясение M${esc(p.mag)}</b><div>${esc(p.place)}</div>` +
-      row('Глубина', c[2] + ' км') +
-      row('Время', t) +
-      row('Координаты', ll(c)) +
-      row('Цунами', p.tsunami ? 'да' : 'нет') +
-      (p.alert ? row('Тревога USGS', p.alert) : '') +
-      (p.felt ? row('Ощутили', p.felt + ' чел.') : '') +
-      row('Источник', 'USGS')
-    )
-  }
-  if (layer === 'events') {
-    let host = ''
-    try { host = new URL(p.url).hostname } catch {}
-    return (
-      `<b>${esc(p.category)}</b><div>${esc(p.title)}</div>` +
-      row('Дата', String(p.date).replace('T', ' ').slice(0, 16) + ' UTC') +
-      row('Координаты', ll(c)) +
-      row('Источник', 'NASA EONET' + (host ? ' (' + host + ')' : ''))
-    )
-  }
-  if (layer === 'planes') {
-    return (
-      `<b>${esc(p.callsign || p.icao)}</b><div>Самолёт</div>` +
-      row('ICAO24', p.icao) +
-      row('Высота', p.alt == null ? 'н/д' : Math.round(p.alt) + ' м') +
-      row('Скорость', p.speed == null ? 'н/д' : p.speed + ' км/ч') +
-      row('Курс', p.track == null ? 'н/д' : Math.round(p.track) + '°') +
-      row('Статус', p.ground ? 'на земле' : 'в полёте') +
-      row('Координаты', ll(c))
-    )
-  }
-  if (layer === 'ships') {
-    return (
-      `<b>Судно MMSI ${esc(p.mmsi)}</b><div>Морской транспорт</div>` +
-      row('Скорость', kn(p.sog)) +
-      row('Курс', p.cog == null || p.cog >= 360 ? 'н/д' : Math.round(p.cog) + '°') +
-      row('Координаты', ll(c))
-    )
-  }
-  if (layer === 'trains') {
-    return (
-      `<b>Поезд № ${esc(p.train)}</b><div>Железная дорога</div>` +
-      row('Скорость', (p.speed ?? 'н/д') + ' км/ч') +
-      row('Отправление', p.date ?? 'н/д') +
-      row('Координаты', ll(c))
-    )
-  }
-  if (layer === 'sats') {
-    return (
-      `<b>${esc(p.name)}</b><div>Спутник</div>` +
-      row('Высота', p.alt + ' км') +
-      row('Скорость', p.speed + ' км/ч') +
-      row('Координаты', ll(c)) +
-      row('Расчёт', 'SGP4 по CelesTrak')
-    )
-  }
-  if (layer === 'cams') {
-    return (
-      `<b>Фото с улицы</b><div>Mapillary</div>` +
-      row('Дата', dt(p.captured)) +
-      row('Автор', p.creator || 'н/д')
-    )
-  }
-  return ''
-}
+const fmtKm = (x: number) => (x >= 1000 ? Math.round(x).toLocaleString('ru-RU') + ' км' : x.toFixed(1) + ' км')
 
 export default function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markerRef = useRef<maplibregl.Marker | null>(null)
   const readyRef = useRef(false)
-  const rastUrl = useRef<string | null>(null)
   const frame = useRef<Record<string, FC | undefined>>({})
-  const travelRef = useRef(0)
   const p = useRef(props)
   p.current = props
 
-  const syncPan = () => {
-    const map = mapRef.current
-    if (!map || !readyRef.current) return
-    if (!p.current.globe || map.getZoom() >= 3.5) map.dragPan.enable()
-    else map.dragPan.disable()
-  }
-
+  // Жесты штатные MapLibre: один палец двигает, два пальца меняют масштаб.
+  // В 3D перетаскивание вращает глобус, в 2D двигает карту.
   const applyMode = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
@@ -215,10 +160,10 @@ export default function MapView(props: Props) {
     map.setMaxPitch(0)
     map.dragRotate.disable()
     map.touchPitch.disable()
+    map.dragPan.enable()
     map.touchZoomRotate.enable()
     map.touchZoomRotate.disableRotation()
     map.scrollZoom.enable()
-    syncPan()
     if (!g && (map.getPitch() || map.getBearing())) map.easeTo({ pitch: 0, bearing: 0, duration: 400 })
     updateHud()
   }
@@ -244,31 +189,20 @@ export default function MapView(props: Props) {
     }
   }
 
-  // Фильтры природных событий и землетрясений (цунами)
   const applyFilters = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
     const cats = p.current.evCats
-    let ev: any = null
-    if (cats) ev = cats.length ? ['match', ['get', 'category'], cats, true, false] : ['==', ['get', 'category'], '__none__']
+    const ev: any = cats ? (cats.length ? ['match', ['get', 'category'], cats, true, false] : ['==', ['get', 'category'], '__none__']) : null
     try { if (map.getLayer('events')) map.setFilter('events', ev) } catch {}
     const q: any = p.current.quakeMode === 'tsunami' ? ['==', ['get', 'tsunami'], 1] : null
     try { if (map.getLayer('quakes')) map.setFilter('quakes', q) } catch {}
   }
 
-  const applyRaster = () => {
+  const applyHist = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
-    const r = p.current.raster
-    const url = r ? r.url : null
-    if (url === rastUrl.current) return
-    if (map.getLayer('rast')) map.removeLayer('rast')
-    if (map.getSource('rast')) map.removeSource('rast')
-    rastUrl.current = url
-    if (r) {
-      map.addSource('rast', { type: 'raster', tiles: [r.url], tileSize: 256, maxzoom: r.maxzoom, attribution: 'NASA GIBS' })
-      map.addLayer({ id: 'rast', type: 'raster', source: 'rast', paint: { 'raster-opacity': 0.92 } }, ALL[0].id)
-    }
+    ;(map.getSource('hist') as maplibregl.GeoJSONSource | undefined)?.setData((p.current.hist ?? EMPTY) as any)
   }
 
   const sendBounds = (map: maplibregl.Map) => {
@@ -296,13 +230,6 @@ export default function MapView(props: Props) {
     tip.className = 'obs-tip'
     el.appendChild(tip)
 
-    const detachGesture = attachGlobeGesture(
-      el,
-      map,
-      () => p.current.globe,
-      (px) => { travelRef.current = px }
-    )
-
     const onFrame = (e: any) => {
       const d = e.detail as Record<string, FC>
       for (const id in d) {
@@ -318,6 +245,16 @@ export default function MapView(props: Props) {
       for (const k of ICON_IDS) {
         if (!map.hasImage(k)) map.addImage(k, drawIcon(k), { pixelRatio: 2 })
       }
+      const firstSym = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
+      // Исторические границы: под подписями и под точками
+      map.addSource('hist', { type: 'geojson', data: EMPTY as any })
+      map.addLayer({ id: 'hist-fill', type: 'fill', source: 'hist', paint: { 'fill-color': '#d9b26a', 'fill-opacity': 0.3 } }, firstSym)
+      map.addLayer({ id: 'hist-line', type: 'line', source: 'hist', paint: { 'line-color': '#f2e2b8', 'line-width': 1, 'line-opacity': 0.75 } }, firstSym)
+      map.on('click', 'hist-fill', (e) => {
+        const f = e.features?.[0]
+        if (f) p.current.onHist(String(f.properties?.NAME ?? ''))
+      })
+
       for (const l of ALL) {
         try {
           map.addSource(l.id, { type: 'geojson', data: EMPTY as any })
@@ -363,7 +300,7 @@ export default function MapView(props: Props) {
       applyMode()
       apply()
       applyFilters()
-      applyRaster()
+      applyHist()
       applyTheme(map, localStorage.getItem('obsidian.theme') || 'glass')
       sendBounds(map)
     })
@@ -371,14 +308,10 @@ export default function MapView(props: Props) {
     const hitAt = (pt: maplibregl.Point) => {
       const ids = ALL.map((l) => l.id).filter((id) => map.getLayer(id))
       if (!ids.length) return undefined
-      return map.queryRenderedFeatures(
-        [[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]],
-        { layers: ids }
-      )[0]
+      return map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: ids })[0]
     }
 
     map.on('click', (e) => {
-      if (travelRef.current > 4) { travelRef.current = 0; return }
       const hit = hitAt(e.point)
       if (hit) {
         const id = hit.layer.id
@@ -392,7 +325,7 @@ export default function MapView(props: Props) {
 
     map.on('mousemove', (e) => {
       p.current.onCursor(e.lngLat.lng, e.lngLat.lat)
-      const hit = readyRef.current && travelRef.current < 2 ? hitAt(e.point) : undefined
+      const hit = readyRef.current ? hitAt(e.point) : undefined
       if (hit) {
         const c = (hit.geometry as any).coordinates
         tip.innerHTML = tipHtml(hit.layer.id, hit.properties, c)
@@ -406,11 +339,10 @@ export default function MapView(props: Props) {
       }
     })
 
-    map.on('zoom', () => { syncPan(); updateHud() })
+    map.on('zoom', updateHud)
     map.on('moveend', () => { sendBounds(map); updateHud() })
 
     return () => {
-      detachGesture()
       window.removeEventListener('obs-frame', onFrame)
       window.removeEventListener('obs-theme', onTheme)
       readyRef.current = false
@@ -427,14 +359,12 @@ export default function MapView(props: Props) {
   }, [props.data, props.vis])
 
   useEffect(() => { applyFilters() }, [JSON.stringify(props.evCats), props.quakeMode])
-
+  useEffect(() => { applyHist() }, [props.hist])
   useEffect(() => {
     const map = mapRef.current
     if (map && readyRef.current) setLabels(map, props.lang)
   }, [props.lang])
-
-  useEffect(applyMode, [props.globe])
-  useEffect(applyRaster, [props.raster])
+  useEffect(() => { applyMode() }, [props.globe])
 
   useEffect(() => {
     const map = mapRef.current
