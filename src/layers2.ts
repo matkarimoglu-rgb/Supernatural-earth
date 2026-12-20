@@ -8,7 +8,6 @@ export function constantLabels(map: maplibregl.Map) {
   }
 }
 
-// Только затенение рельефа. Настоящий рельеф (setTerrain) отключён: он прятал транспорт.
 export function addTerrain(map: maplibregl.Map) {
   try {
     map.addSource('dem', {
@@ -64,16 +63,34 @@ export function addTimeLines(map: maplibregl.Map) {
   })
 }
 
-type Pal = { bg: string; land: string; water: string; line: string }
+type Pal = { bg: string; land: string; water: string; line: string; sky: string; horizon: string; fog: string }
+
 const PALETTES: Record<string, Pal> = {
-  graphite: { bg: '#1b1d21', land: '#2a2d33', water: '#101418', line: 'rgba(200,205,212,0.45)' },
-  hud: { bg: '#06121c', land: '#0c2233', water: '#031018', line: 'rgba(120,220,255,0.5)' },
-  atlas: { bg: '#17181a', land: '#2b2d30', water: '#0d0e10', line: 'rgba(255,255,255,0.7)' },
+  graphite: { bg: '#1b1d21', land: '#2a2d33', water: '#101418', line: 'rgba(200,205,212,0.45)', sky: '#2a2d33', horizon: '#4a4f57', fog: '#33373e' },
+  hud: { bg: '#06121c', land: '#0c2233', water: '#031018', line: 'rgba(120,220,255,0.5)', sky: '#0a2536', horizon: '#1d5e7a', fog: '#0b2a3d' },
+  atlas: { bg: '#17181a', land: '#2b2d30', water: '#0d0e10', line: 'rgba(255,255,255,0.7)', sky: '#0b0c0d', horizon: '#2b2e33', fog: '#15171a' },
+}
+
+const SKY_BASE: any = {
+  'sky-horizon-blend': 0.5,
+  'horizon-fog-blend': 0.5,
+  'fog-ground-blend': 0.1,
+  'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0],
+}
+const GLASS_SKY: any = { 'sky-color': '#8f9aa6', 'horizon-color': '#d7dde3', 'fog-color': '#c7ced6' }
+
+function setSkyFor(map: maplibregl.Map, pal: Pal | null) {
+  try {
+    ;(map as any).setSky({
+      ...SKY_BASE,
+      ...(pal ? { 'sky-color': pal.sky, 'horizon-color': pal.horizon, 'fog-color': pal.fog } : GLASS_SKY),
+    })
+  } catch {}
 }
 
 const saved = new WeakMap<maplibregl.Map, Record<string, { k: string; v: any }>>()
 
-// Перекрашивает карту под выбранную тему. «glass» возвращает исходные цвета.
+// Перекрашивает карту и глобус под выбранную тему. «glass» возвращает исходные цвета.
 export function applyTheme(map: maplibregl.Map, theme: string) {
   const style = map.getStyle()
   if (!style) return
@@ -93,6 +110,7 @@ export function applyTheme(map: maplibregl.Map, theme: string) {
 
   if (!pal) {
     for (const id in o) { try { map.setPaintProperty(id, o[id].k, o[id].v) } catch {} }
+    setSkyFor(map, null)
     return
   }
   for (const l of style.layers) {
@@ -102,4 +120,5 @@ export function applyTheme(map: maplibregl.Map, theme: string) {
       else if (l.type === 'line' && /boundar|admin/i.test(l.id)) map.setPaintProperty(l.id, 'line-color', pal.line)
     } catch {}
   }
+  setSkyFor(map, pal)
 }
