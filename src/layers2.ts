@@ -8,6 +8,7 @@ export function constantLabels(map: maplibregl.Map) {
   }
 }
 
+// Только затенение рельефа. Настоящий рельеф (setTerrain) отключён: он прятал транспорт.
 export function addTerrain(map: maplibregl.Map) {
   try {
     map.addSource('dem', {
@@ -18,13 +19,12 @@ export function addTerrain(map: maplibregl.Map) {
       maxzoom: 13,
       attribution: 'Terrain: Mapzen / AWS',
     })
-    map.setTerrain({ source: 'dem', exaggeration: 1.2 })
     const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
     map.addLayer(
       {
         id: 'hill', type: 'hillshade', source: 'dem',
         paint: {
-          'hillshade-exaggeration': 0.35,
+          'hillshade-exaggeration': 0.3,
           'hillshade-shadow-color': '#0b0d10',
           'hillshade-highlight-color': '#dfe5ec',
           'hillshade-accent-color': '#5b6470',
@@ -33,7 +33,7 @@ export function addTerrain(map: maplibregl.Map) {
       firstSymbol
     )
   } catch (e) {
-    console.warn('Рельеф не подключён:', e)
+    console.warn('Затенение рельефа не подключено:', e)
   }
 }
 
@@ -62,4 +62,44 @@ export function addTimeLines(map: maplibregl.Map) {
     layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-allow-overlap': true },
     paint: { 'text-color': '#ffe2a0', 'text-halo-color': 'rgba(0,0,0,0.6)', 'text-halo-width': 1 },
   })
+}
+
+type Pal = { bg: string; land: string; water: string; line: string }
+const PALETTES: Record<string, Pal> = {
+  graphite: { bg: '#1b1d21', land: '#2a2d33', water: '#101418', line: 'rgba(200,205,212,0.45)' },
+  hud: { bg: '#06121c', land: '#0c2233', water: '#031018', line: 'rgba(120,220,255,0.5)' },
+  atlas: { bg: '#17181a', land: '#2b2d30', water: '#0d0e10', line: 'rgba(255,255,255,0.7)' },
+}
+
+const saved = new WeakMap<maplibregl.Map, Record<string, { k: string; v: any }>>()
+
+// Перекрашивает карту под выбранную тему. «glass» возвращает исходные цвета.
+export function applyTheme(map: maplibregl.Map, theme: string) {
+  const style = map.getStyle()
+  if (!style) return
+  if (!saved.has(map)) {
+    const o: Record<string, { k: string; v: any }> = {}
+    for (const l of style.layers) {
+      const k = l.type === 'background' ? 'background-color'
+        : l.type === 'fill' ? 'fill-color'
+        : l.type === 'line' ? 'line-color' : ''
+      if (!k) continue
+      try { o[l.id] = { k, v: map.getPaintProperty(l.id, k) } } catch {}
+    }
+    saved.set(map, o)
+  }
+  const o = saved.get(map)!
+  const pal = PALETTES[theme]
+
+  if (!pal) {
+    for (const id in o) { try { map.setPaintProperty(id, o[id].k, o[id].v) } catch {} }
+    return
+  }
+  for (const l of style.layers) {
+    try {
+      if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', pal.bg)
+      else if (l.type === 'fill') map.setPaintProperty(l.id, 'fill-color', /water/i.test(l.id) ? pal.water : pal.land)
+      else if (l.type === 'line' && /boundar|admin/i.test(l.id)) map.setPaintProperty(l.id, 'line-color', pal.line)
+    } catch {}
+  }
 }
