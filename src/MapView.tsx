@@ -19,6 +19,9 @@ type Props = {
   raster: Raster
   point: { lat: number; lng: number } | null
   target: { lng: number; lat: number; zoom: number; n: number } | null
+  evCats: string[] | null
+  quakeMode: 'all' | 'tsunami'
+  lang: 'ru' | 'en'
   onSelect: (s: Sel | null) => void
   onCursor: (lng: number, lat: number) => void
   onBounds: (b: Bounds) => void
@@ -54,14 +57,18 @@ const ELEV: Record<string, any> = {
   sats: ['*', ['coalesce', ['get', 'alt'], 0], 1000],
 }
 
-function labelsRuEn(map: maplibregl.Map) {
-  const ru: any = ['coalesce', ['get', 'name:ru'], ['get', 'name:nonlatin'], ['get', 'name']]
-  const expr: any = [
-    'format',
-    ru, {},
-    ['case', ['all', ['has', 'name:en'], ['!=', ['get', 'name:en'], ru]], ['concat', '\n', ['get', 'name:en']], ''],
-    { 'font-scale': 0.8 },
-  ]
+const NAME_RU: any = ['coalesce', ['get', 'name:ru'], ['get', 'name:nonlatin'], ['get', 'name']]
+
+// Подписи карты: на русском с английским под ним, или только английский
+function setLabels(map: maplibregl.Map, lang: 'ru' | 'en') {
+  const expr: any = lang === 'en'
+    ? ['coalesce', ['get', 'name:en'], ['get', 'name']]
+    : [
+        'format',
+        NAME_RU, {},
+        ['case', ['all', ['has', 'name:en'], ['!=', ['get', 'name:en'], NAME_RU]], ['concat', '\n', ['get', 'name:en']], ''],
+        { 'font-scale': 0.8 },
+      ]
   for (const l of map.getStyle().layers) {
     if (l.type === 'symbol' && (l.layout as any)?.['text-field']) {
       try { map.setLayoutProperty(l.id, 'text-field', expr) } catch {}
@@ -193,7 +200,6 @@ export default function MapView(props: Props) {
   const p = useRef(props)
   p.current = props
 
-  // Перетаскивание: при отдалении в 3D жест глобуса, при приближении и в 2D — обычная панорама MapLibre
   const syncPan = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
@@ -236,6 +242,18 @@ export default function MapView(props: Props) {
       if (map.getLayer(l.id))
         map.setLayoutProperty(l.id, 'visibility', p.current.vis[l.id] ? 'visible' : 'none')
     }
+  }
+
+  // Фильтры природных событий и землетрясений (цунами)
+  const applyFilters = () => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    const cats = p.current.evCats
+    let ev: any = null
+    if (cats) ev = cats.length ? ['match', ['get', 'category'], cats, true, false] : ['==', ['get', 'category'], '__none__']
+    try { if (map.getLayer('events')) map.setFilter('events', ev) } catch {}
+    const q: any = p.current.quakeMode === 'tsunami' ? ['==', ['get', 'tsunami'], 1] : null
+    try { if (map.getLayer('quakes')) map.setFilter('quakes', q) } catch {}
   }
 
   const applyRaster = () => {
@@ -322,7 +340,7 @@ export default function MapView(props: Props) {
         }
       }
 
-      labelsRuEn(map)
+      setLabels(map, p.current.lang)
       scaleLabels(map)
       addTerrain(map)
       addTimeLines(map)
@@ -344,6 +362,7 @@ export default function MapView(props: Props) {
       readyRef.current = true
       applyMode()
       apply()
+      applyFilters()
       applyRaster()
       applyTheme(map, localStorage.getItem('obsidian.theme') || 'glass')
       sendBounds(map)
@@ -406,6 +425,13 @@ export default function MapView(props: Props) {
     frame.current.ships = undefined
     apply()
   }, [props.data, props.vis])
+
+  useEffect(() => { applyFilters() }, [JSON.stringify(props.evCats), props.quakeMode])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (map && readyRef.current) setLabels(map, props.lang)
+  }, [props.lang])
 
   useEffect(applyMode, [props.globe])
   useEffect(applyRaster, [props.raster])
