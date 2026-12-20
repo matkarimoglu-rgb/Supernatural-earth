@@ -1,0 +1,44 @@
+/* Верхняя панель: одна стеклянная плашка, внутри строка управления и строка показателей */
+.app { grid-template-rows: auto 1fr !important; }
+.top {
+  display: flex !important; flex-direction: column !important; align-items: stretch !important;
+  gap: 8px; padding: 10px 14px !important; height: auto !important;
+}
+.toprow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.toprow .search { flex: 1 1 260px; min-width: 160px; }
+.toprow .utc, .toprow .btn { flex: none; }
+
+.topinfo {
+  position: static !important; left: auto !important; right: auto !important; top: auto !important;
+  display: flex; gap: 8px; flex-wrap: wrap; pointer-events: auto !important;
+}
+.topinfo > div {
+  background: rgba(40, 43, 48, 0.82); border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px; padding: 6px 12px; min-width: 110px;
+}
+.topinfo > div span { display: block; color: #9aa2ab; font-size: 11px; }
+.topinfo b { display: block; font-size: 13px; color: #f1f3f5; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Кнопки 3D и 2D внизу карты, по центру */
+.modebar {
+  position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 10px; z-index: 3;
+}
+.stage .ctrl { display: none !important; }
+.searchmsg { bottom: 52px !important; }
+.coords-wrap { display: none; }
+
+/* Подменю природных событий внутри бокового меню */
+.navsub {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px 10px 40px; flex: none;
+}
+.navsub .chip { font-size: 11px; padding: 6px 9px; }
+
+@media (max-width: 800px) {
+  .app { grid-template-rows: auto 1fr auto auto !important; }
+  .top { padding: 8px 10px !important; }
+  .toprow .search { flex-basis: 100%; order: 1; }
+  .toprow .logo { order: 0; }
+  .topinfo > div { min-width: 0; padding: 4px 8px; }
+  .navsub { padding-left: 8px; }
+}
