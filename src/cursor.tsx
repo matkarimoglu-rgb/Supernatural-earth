@@ -4,11 +4,23 @@ export default function Cursor() {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = ref.current!
-    const move = (e: PointerEvent) => {
-      el.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`
+    let raf = 0
+    let x = 0
+    let y = 0
+    const paint = () => {
+      raf = 0
+      el.style.transform = `translate3d(${x}px, ${y}px, 0)`
     }
-    window.addEventListener('pointermove', move)
-    return () => window.removeEventListener('pointermove', move)
+    const move = (e: PointerEvent) => {
+      x = e.clientX
+      y = e.clientY
+      if (!raf) raf = requestAnimationFrame(paint)
+    }
+    window.addEventListener('pointermove', move, { passive: true })
+    return () => {
+      window.removeEventListener('pointermove', move)
+      cancelAnimationFrame(raf)
+    }
   }, [])
   return (
     <div ref={ref} className="cur-a" aria-hidden="true">
