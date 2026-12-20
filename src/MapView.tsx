@@ -39,7 +39,6 @@ const EVENT_MATCH: any = [
   'ev-other',
 ]
 
-// Какая иконка у какого слоя
 const ICON: Record<string, any> = {
   quakes: ['step', ['get', 'mag'], 'q-low', 3, 'q-mid', 5, 'q-hi', 6, 'q-max'],
   events: EVENT_MATCH,
@@ -70,7 +69,6 @@ function labelsRuEn(map: maplibregl.Map) {
   }
 }
 
-// Подписи растут и уменьшаются вместе с масштабом глобуса
 function scaleLabels(map: maplibregl.Map) {
   for (const l of map.getStyle().layers) {
     if (l.type !== 'symbol' || !(l.layout as any)?.['text-field']) continue
@@ -184,9 +182,6 @@ function tipHtml(layer: string, p: any, c: number[]): string {
   return ''
 }
 
-const fmtKm = (x: number) =>
-  x >= 1000 ? Math.round(x).toLocaleString('ru-RU') + ' км' : x.toFixed(1) + ' км'
-
 export default function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -195,43 +190,41 @@ export default function MapView(props: Props) {
   const rastUrl = useRef<string | null>(null)
   const frame = useRef<Record<string, FC | undefined>>({})
   const travelRef = useRef(0)
-  const hudRef = useRef<HTMLDivElement | null>(null)
   const p = useRef(props)
   p.current = props
+
+  // Перетаскивание: при отдалении в 3D жест глобуса, при приближении и в 2D — обычная панорама MapLibre
+  const syncPan = () => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    if (!p.current.globe || map.getZoom() >= 3.5) map.dragPan.enable()
+    else map.dragPan.disable()
+  }
 
   const applyMode = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
     const g = p.current.globe
     try { map.setProjection({ type: g ? 'globe' : 'mercator' }) } catch {}
-    if (g) {
-      // В 3D жесты обрабатывает globeGesture: вращение и пинч
-      map.dragPan.disable()
-      map.dragRotate.disable()
-      map.touchPitch.disable()
-      map.touchZoomRotate.disable()
-      map.scrollZoom.enable()
-    } else {
-      map.dragPan.enable()
-      map.dragRotate.enable()
-      map.touchPitch.enable()
-      map.touchZoomRotate.enable()
-      map.scrollZoom.enable()
-      if (map.getPitch() || map.getBearing()) map.easeTo({ pitch: 0, bearing: 0, duration: 400 })
-    }
+    map.setMaxPitch(0)
+    map.dragRotate.disable()
+    map.touchPitch.disable()
+    map.touchZoomRotate.enable()
+    map.touchZoomRotate.disableRotation()
+    map.scrollZoom.enable()
+    syncPan()
+    if (!g && (map.getPitch() || map.getBearing())) map.easeTo({ pitch: 0, bearing: 0, duration: 400 })
     updateHud()
   }
 
   const updateHud = () => {
     const map = mapRef.current
-    const hud = hudRef.current
-    if (!map || !hud) return
+    if (!map) return
     const z = map.getZoom()
     const lat = map.getCenter().lat
-    // Метров в одном пикселе экрана (мир 512 пикселей на уровне 0)
     const mpp = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * Math.pow(2, z))
-    const h = (box.current?.clientHeight ?? 0) * mpp / 1000
-    hud.textContent = `Уровень ${z.toFixed(1)} · по высоте экрана ≈ ${fmtKm(h)}`
+    const km = ((box.current?.clientHeight ?? 0) * mpp) / 1000
+    window.dispatchEvent(new CustomEvent('obs-hud', { detail: { z, km } }))
   }
 
   const apply = () => {
@@ -266,20 +259,24 @@ export default function MapView(props: Props) {
   }
 
   useEffect(() => {
-    const map = new maplibregl.Map({ container: box.current!, style: STYLE, center: [64.5, 41.3], zoom: 2 })
+    const map = new maplibregl.Map({
+      container: box.current!,
+      style: STYLE,
+      center: [64.5, 41.3],
+      zoom: 2,
+      renderWorldCopies: false,
+      minZoom: 1.3,
+      maxZoom: 18,
+      maxPitch: 0,
+    })
     mapRef.current = map
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false, visualizePitch: false }), 'bottom-right')
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: 'metric' }), 'bottom-left')
 
     const el = box.current!
     const tip = document.createElement('div')
     tip.className = 'obs-tip'
     el.appendChild(tip)
-
-    const hud = document.createElement('div')
-    hud.className = 'obs-hud'
-    el.appendChild(hud)
-    hudRef.current = hud
 
     const detachGesture = attachGlobeGesture(
       el,
@@ -350,7 +347,6 @@ export default function MapView(props: Props) {
       applyRaster()
       applyTheme(map, localStorage.getItem('obsidian.theme') || 'glass')
       sendBounds(map)
-      updateHud()
     })
 
     const hitAt = (pt: maplibregl.Point) => {
@@ -391,8 +387,8 @@ export default function MapView(props: Props) {
       }
     })
 
+    map.on('zoom', () => { syncPan(); updateHud() })
     map.on('moveend', () => { sendBounds(map); updateHud() })
-    map.on('zoom', updateHud)
 
     return () => {
       detachGesture()
@@ -400,10 +396,8 @@ export default function MapView(props: Props) {
       window.removeEventListener('obs-theme', onTheme)
       readyRef.current = false
       markerRef.current = null
-      hudRef.current = null
       map.remove()
       tip.remove()
-      hud.remove()
     }
   }, [])
 
