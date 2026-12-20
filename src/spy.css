@@ -1,0 +1,43 @@
+/* Тема «Шпионская»: тактический HUD, моноширинный шрифт, скошенные углы, скан-линии */
+body.theme-spy { font-family: ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace; color: #b8fff0; }
+body.theme-spy::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 999; opacity: 0.07;
+  background: repeating-linear-gradient(0deg, #00ffd2 0 1px, transparent 1px 3px);
+}
+body.theme-spy .glass {
+  background: linear-gradient(160deg, rgba(6, 16, 18, 0.84), rgba(2, 6, 8, 0.92)) !important;
+  border: 1px solid rgba(0, 255, 210, 0.25) !important;
+  border-radius: 4px !important;
+  box-shadow: inset 0 0 24px rgba(0, 255, 210, 0.05), 0 0 18px rgba(0, 255, 210, 0.08) !important;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+}
+body.theme-spy .logo { color: #00ffd2; letter-spacing: 0.4em; text-shadow: 0 0 10px rgba(0, 255, 210, 0.6); }
+body.theme-spy h2 { color: #00ffd2 !important; letter-spacing: 0.22em; }
+body.theme-spy .dim { color: #6fa89c !important; }
+body.theme-spy .chip, body.theme-spy .btn {
+  border-radius: 2px !important; text-transform: uppercase; letter-spacing: 0.08em;
+  border-color: rgba(0, 255, 210, 0.35) !important; color: #b8fff0 !important;
+  background: rgba(4, 18, 20, 0.85) !important;
+}
+body.theme-spy .chip.on, body.theme-spy .btn { box-shadow: 0 0 12px rgba(0, 255, 210, 0.35); color: #00ffd2 !important; }
+body.theme-spy .nav.on { color: #00ffd2 !important; box-shadow: inset 3px 0 0 #00ffd2; }
+body.theme-spy .search, body.theme-spy .input {
+  border-radius: 2px !important; border-color: rgba(0, 255, 210, 0.3) !important; background: rgba(0, 0, 0, 0.45) !important;
+}
+body.theme-spy .obs-tip {
+  border-radius: 2px; border-color: rgba(0, 255, 210, 0.5); background: rgba(2, 10, 12, 0.95); color: #b8fff0;
+}
+body.theme-spy .fbar { background: rgba(0, 255, 210, 0.12); }
+body.theme-spy .fbar i { background: #00ffd2; box-shadow: 0 0 8px #00ffd2; }
+body.theme-spy .fphoto { display: block; position: relative; margin-bottom: 8px; border-radius: 2px; overflow: hidden; }
+body.theme-spy .fphoto img { width: 100%; display: block; max-height: 180px; object-fit: cover; filter: saturate(0.7) contrast(1.05); }
+body.theme-spy .fphoto span {
+  position: absolute; right: 6px; bottom: 4px; font-size: 10px; color: #cfeee6; background: rgba(0, 0, 0, 0.55); padding: 1px 5px;
+}
+.fbar { height: 6px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; margin: 8px 0; }
+.fbar i { display: block; height: 100%; background: #ffd23f; }
+.froute { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
+.froute b { display: block; font-size: 20px; font-weight: 600; }
+.froute small { color: #cfd4da; font-size: 11px; }
+.froute .fr { text-align: right; }
+.fplane { color: #ffd23f; font-size: 20px; }
