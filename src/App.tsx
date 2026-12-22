@@ -195,6 +195,7 @@ export default function App() {
   function openModule(m: string) {
     setActive(m)
     setSelected(null)
+    if (m === 'NAVIGATOR') setGlobe(false)
     const want = SECTION_LAYERS[m] ?? []
     const nextVis: Record<string, boolean> = { quakes: false, events: false, planes: false, ships: false, trains: false, sats: false, cams: false }
     for (const id of want) nextVis[id] = true
