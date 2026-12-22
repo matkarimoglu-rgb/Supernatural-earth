@@ -1,0 +1,11 @@
+/* Правая колонка и её блоки принимают клики: оболочка приложения их пропускает по умолчанию */
+.rightcol,
+.rightcol * {
+  pointer-events: auto !important;
+}
+.rightcol .colHead {
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+}
+.hideRow { pointer-events: auto; }
