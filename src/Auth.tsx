@@ -2,7 +2,7 @@ import { useState, FormEvent } from 'react'
 import { supa } from './supa'
 import { tx } from './lang'
 import { useLang } from './i18n'
-import logoUrl from './logo.png'
+import Logo from './Logo'
 
 export default function Auth() {
   useLang()
@@ -42,7 +42,9 @@ export default function Auth() {
   return (
     <div className="authWrap">
       <form className="glass authCard" onSubmit={login}>
-        <img className="authImg" src={logoUrl} alt="Eagle Eye" />
+        <div className="authLogoBox">
+          <Logo size={180} withText />
+        </div>
         <p className="dim">{tx('Вход по почте (логину) и паролю.', 'Sign in with your email (login) and password.')}</p>
         <input
           className="input"
