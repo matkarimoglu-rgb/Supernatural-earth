@@ -20,6 +20,7 @@ import HistPanel from './HistPanel'
 import ComparePanel from './ComparePanel'
 import SourceList from './SourceList'
 import PeriodBar from './PeriodBar'
+import Collapsible from './Collapsible'
 import { usePersist } from './persist'
 import { loadPeriod } from './periodData'
 import { exportData } from './exporter'
@@ -37,6 +38,7 @@ const NAV = [
 ]
 const navLabel = (id: string) => (id === 'PEOPLE SEARCH' ? tx('ПОИСК ЛЮДЕЙ', 'PEOPLE SEARCH') : t(id))
 const SOON = ['DATA VAULT']
+const PERIOD_IDS = ['quakes', 'events']
 
 const QUAKE_KINDS = [{ k: 'quakes', t: 'EQ' }, { k: 'tsunami', t: 'TSUNAMI' }]
 const EONET_KINDS: { k: string; t: string; cats: string[] }[] = [
@@ -66,14 +68,13 @@ const LAYER_CHIPS = [
   { id: 'sats', key: 'SATS' },
 ]
 
-// Какие слои включает каждый раздел и что нужно обновить при его выборе
 const SECTION_LAYERS: Record<string, string[]> = {
   'COMMAND CENTER': ['quakes', 'events', 'planes', 'ships', 'trains'],
   'AIR TRAFFIC': ['planes'],
   'MARITIME': ['ships'],
   'LAND TRANSPORT': ['trains'],
   'STREET CAMS': [],
-  'TIME MACHINE': ['quakes'],
+  'TIME MACHINE': [],
   'NATURAL EVENTS': ['quakes', 'events'],
   'WEATHER': ['quakes', 'events'],
   'WORLD EVENTS': [],
@@ -99,6 +100,7 @@ export default function App() {
   const [periodBusy, setPeriodBusy] = useState(false)
   const [place, setPlace] = usePersist<Place | null>('place', null)
   const [cmp, setCmp] = usePersist<CmpState>('cmp', defaultCmp())
+  const [cmpOn, setCmpOn] = useState(false)
   const [selected, setSelected] = useState<Sel | null>(null)
   const [query, setQuery] = useState('')
   const [searchMsg, setSearchMsg] = useState('')
@@ -116,6 +118,13 @@ export default function App() {
     const tm = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(tm)
   }, [])
+
+  // Период событий: грузится сразу, при смене и каждые 5 минут
+  useEffect(() => {
+    applyPeriod(period)
+    const tm = setInterval(() => applyPeriod(period), 5 * 60 * 1000)
+    return () => clearInterval(tm)
+  }, [period])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -140,13 +149,15 @@ export default function App() {
   }, [])
 
   async function applyPeriod(days: number) {
-    if (days === 1) return
     setPeriodBusy(true)
     try {
       const r = await loadPeriod(days)
       loader.setDataFor('quakes', r.quakes)
       loader.setDataFor('events', r.events)
-      setSearchMsg(tx('Период: ', 'Period: ') + days + tx(' дн., землетрясений: ', ' d., quakes: ') + r.quakes.features.length)
+      setSearchMsg(
+        tx('Период: ', 'Period: ') + (days === 1 ? tx('24 ч', '24 h') : days + tx(' дн.', ' d.')) +
+          tx(', землетрясений: ', ', quakes: ') + r.quakes.features.length
+      )
     } catch (e: any) {
       setSearchMsg(tx('Период: ошибка (', 'Period error (') + e.message + ')')
     } finally {
@@ -156,39 +167,47 @@ export default function App() {
 
   function changePeriod(days: number) {
     setPeriod(days)
-    applyPeriod(days)
   }
 
-  // UPDATE DATA: общая информация по всем источникам, с учётом периода
+  // Обновить все источники: общие данные + период событий
   async function updateAll() {
     await loader.updateData()
-    if (period > 1) await applyPeriod(period)
+    await applyPeriod(period)
   }
 
-  useEffect(() => {
-    if (period > 1) applyPeriod(period)
-  }, [])
+  // Обновить только нужные слои: события идут через период, остальное — через свой источник
+  function refreshIds(ids: string[]) {
+    const other = ids.filter((i) => !PERIOD_IDS.includes(i))
+    if (other.length) loader.updateIds(other)
+    if (ids.some((i) => PERIOD_IDS.includes(i))) applyPeriod(period)
+  }
 
   const evCats = evCatsOf(kinds)
   const eventsOn = evCats === null || evCats.length > 0
   const quakeOn = !!(kinds.quakes || kinds.tsunami)
-  const effVis = { ...vis, quakes: !!vis.quakes && quakeOn, events: !!vis.events && eventsOn }
   const quakeMode: 'all' | 'tsunami' = kinds.quakes ? 'all' : 'tsunami'
 
-  // Выбор раздела сразу включает его слои и запускает их обновление
+  const isDossier = active === 'DOSSIER'
+  const isTime = active === 'TIME MACHINE'
+
+  // В Машине времени скрываем текущие слои, остаются только границы и выбранный снимок
+  const baseVis = isTime
+    ? { quakes: false, events: false, planes: false, ships: false, trains: false, sats: false, cams: false }
+    : { ...vis, quakes: !!vis.quakes && quakeOn, events: !!vis.events && eventsOn }
+  const effVis = baseVis
+
   function openModule(m: string) {
     setActive(m)
     setSelected(null)
     const want = SECTION_LAYERS[m] ?? []
     const nextVis: Record<string, boolean> = { quakes: false, events: false, planes: false, ships: false, trains: false, sats: false, cams: false }
     for (const id of want) nextVis[id] = true
-    if (m === 'COMMAND CENTER') Object.assign(nextVis, { sats: true })
-    if (m === 'SATELLITE') nextVis.sats = true
+    if (m === 'COMMAND CENTER') nextVis.sats = true
     if (m === 'STREET CAMS') nextVis.cams = true
     setVis(nextVis)
     if (m === 'MARITIME') setTarget({ lat: 60.2, lng: 24.0, zoom: 5, n: Date.now() })
     if (m === 'LAND TRANSPORT') setTarget({ lat: 63.0, lng: 26.0, zoom: 4.6, n: Date.now() })
-    if (want.length) setTimeout(() => loader.updateIds(want), 0)
+    if (want.length) setTimeout(() => refreshIds(want), 0)
   }
 
   function toggleNatural() {
@@ -222,10 +241,84 @@ export default function App() {
   }
 
   const planes = (loader.data.planes?.features ?? []) as any[]
-  const isDossier = active === 'DOSSIER'
-  const isTime = active === 'TIME MACHINE'
   const icao = selected?.rows.find((r) => r[0] === 'ICAO24')?.[1]
   const allKindsOn = ALL_KINDS.every((k) => kinds[k])
+
+  const infoBody = (
+    <div className="glass info">
+      {active === 'COMMAND CENTER' && <CommandPanel place={place} data={loader.data} />}
+      {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={(f) => pickFeature('planes', f)} />}
+      {active === 'MARITIME' && (
+        <LivePanel kind="ships" items={(loader.data.ships?.features ?? []) as any[]} onPick={pickFeature} />
+      )}
+      {active === 'LAND TRANSPORT' && (
+        <LivePanel kind="trains" items={(loader.data.trains?.features ?? []) as any[]} onPick={pickFeature} />
+      )}
+      {active === 'WEATHER' && (
+        <>
+          <p className="dim">{t('WEATHER_HINT')}</p>
+          <TravelerPanel place={place} data={loader.data} onCenter={centerPlace} />
+        </>
+      )}
+      {active === 'STREET CAMS' && (
+        <StreetPanel
+          getBounds={() => bounds.current}
+          onCams={(f) => window.dispatchEvent(new CustomEvent('obs-frame', { detail: { cams: f } }))}
+        />
+      )}
+      {isTime && (
+        <>
+          <HistPanel name={histName} onData={setHist} onPick={setHistName} />
+          <button className="chip cmpToggle" onClick={() => setCmpOn(!cmpOn)}>
+            {cmpOn ? tx('Скрыть сравнение снимков', 'Hide image comparison') : tx('Сравнить два спутниковых снимка', 'Compare two satellite images')}
+          </button>
+          {cmpOn && <ComparePanel value={cmp} onChange={setCmp} />}
+        </>
+      )}
+      {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
+      {active === 'WORLD EVENTS' && <NewsPanel place={place} />}
+      {active === 'PEOPLE SEARCH' && <InfoSearch />}
+      {active === 'SETTINGS' && <SettingsPanel />}
+      {SOON.includes(active) && <SoonPanel id={active} />}
+
+      {selected && (
+        <>
+          <h2>{t('OBJECT')}</h2>
+          <p><b>{selected.title}</b></p>
+          {selected.rows.map(([k, v]) => (
+            <p key={k} className="dim">{k}: {v}</p>
+          ))}
+          {selected.url && (
+            <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">{t('OPEN')}</a></p>
+          )}
+          {icao && <FlightCard icao={icao} callsign={selected.title} />}
+        </>
+      )}
+
+      {active === 'COMMAND CENTER' && (
+        <div className="layersBox">
+          <h2>{t('LAYERS')}</h2>
+          <div className="chips">
+            {LAYER_CHIPS.map((l) => (
+              <button
+                key={l.id}
+                className={'chip' + (vis[l.id] ? ' on' : '')}
+                onClick={() => {
+                  const next = !vis[l.id]
+                  setVis({ ...vis, [l.id]: next })
+                  if (next) refreshIds([l.id])
+                }}
+              >
+                {t(l.key)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <SourceList results={loader.results} lastUpdate={loader.lastUpdate} satMsg={loader.satMsg} />
+    </div>
+  )
 
   return (
     <>
@@ -236,7 +329,7 @@ export default function App() {
           data={loader.data}
           vis={effVis}
           hist={isTime ? hist : null}
-          cmp={isTime ? cmp : null}
+          cmp={isTime && cmpOn ? cmp : null}
           point={place}
           target={target}
           evCats={evCats}
@@ -324,96 +417,31 @@ export default function App() {
 
         {!isDossier && infoOpen && (
           <div className="rightcol">
-            <ControlWin
-              place={place}
-              loading={loader.loading}
-              onUpdate={updateAll}
-              live={loader.live}
-              onLive={() => loader.setLive(!loader.live)}
-              liveSec={loader.liveSec}
-              onCycle={loader.cycleLiveSec}
-            />
-            <PeriodBar
-              period={period}
-              onPeriod={changePeriod}
-              busy={periodBusy}
-              onExport={(ids, fmt) => exportData(ids, loader.data, fmt)}
-            />
-            <aside className="glass info">
-              <div className="infohead">
-                <span>{t('PANEL')}</span>
-                <button className="chip" onClick={() => setInfoOpen(false)}>{t('HIDE')}</button>
-              </div>
-
-              {active === 'COMMAND CENTER' && <CommandPanel place={place} data={loader.data} />}
-              {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={(f) => pickFeature('planes', f)} />}
-              {active === 'MARITIME' && (
-                <LivePanel kind="ships" items={(loader.data.ships?.features ?? []) as any[]} onPick={pickFeature} />
-              )}
-              {active === 'LAND TRANSPORT' && (
-                <LivePanel kind="trains" items={(loader.data.trains?.features ?? []) as any[]} onPick={pickFeature} />
-              )}
-              {active === 'WEATHER' && (
-                <>
-                  <p className="dim">{t('WEATHER_HINT')}</p>
-                  <TravelerPanel place={place} data={loader.data} onCenter={centerPlace} />
-                </>
-              )}
-              {active === 'STREET CAMS' && (
-                <StreetPanel
-                  getBounds={() => bounds.current}
-                  onCams={(f) => window.dispatchEvent(new CustomEvent('obs-frame', { detail: { cams: f } }))}
-                />
-              )}
-              {isTime && (
-                <>
-                  <HistPanel name={histName} onData={setHist} onPick={setHistName} />
-                  <ComparePanel value={cmp} onChange={setCmp} />
-                </>
-              )}
-              {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
-              {active === 'WORLD EVENTS' && <NewsPanel place={place} />}
-              {active === 'PEOPLE SEARCH' && <InfoSearch />}
-              {active === 'SETTINGS' && <SettingsPanel />}
-              {SOON.includes(active) && <SoonPanel id={active} />}
-
-              {selected && (
-                <>
-                  <h2>{t('OBJECT')}</h2>
-                  <p><b>{selected.title}</b></p>
-                  {selected.rows.map(([k, v]) => (
-                    <p key={k} className="dim">{k}: {v}</p>
-                  ))}
-                  {selected.url && (
-                    <p className="dim"><a href={selected.url} target="_blank" rel="noreferrer">{t('OPEN')}</a></p>
-                  )}
-                  {icao && <FlightCard icao={icao} callsign={selected.title} />}
-                </>
-              )}
-
-              {active === 'COMMAND CENTER' && (
-                <div className="layersBox">
-                  <h2>{t('LAYERS')}</h2>
-                  <div className="chips">
-                    {LAYER_CHIPS.map((l) => (
-                      <button
-                        key={l.id}
-                        className={'chip' + (vis[l.id] ? ' on' : '')}
-                        onClick={() => {
-                          const next = !vis[l.id]
-                          setVis({ ...vis, [l.id]: next })
-                          if (next) loader.updateIds([l.id])
-                        }}
-                      >
-                        {t(l.key)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <SourceList results={loader.results} lastUpdate={loader.lastUpdate} satMsg={loader.satMsg} />
-            </aside>
+            <Collapsible title={tx('ОБЩЕЕ', 'OVERVIEW')}>
+              <ControlWin
+                place={place}
+                loading={periodBusy || loader.loading}
+                onUpdate={updateAll}
+                live={loader.live}
+                onLive={() => loader.setLive(!loader.live)}
+                liveSec={loader.liveSec}
+                onCycle={loader.cycleLiveSec}
+              />
+            </Collapsible>
+            <Collapsible title={tx('ПЕРИОД И ЭКСПОРТ', 'PERIOD & EXPORT')}>
+              <PeriodBar
+                period={period}
+                onPeriod={changePeriod}
+                busy={periodBusy}
+                onExport={(ids, fmt) => exportData(ids, loader.data, fmt)}
+              />
+            </Collapsible>
+            <Collapsible title={t('PANEL')}>
+              {infoBody}
+            </Collapsible>
+            <div className="hideRow">
+              <button className="chip" onClick={() => setInfoOpen(false)}>{t('HIDE')}</button>
+            </div>
           </div>
         )}
       </div>
