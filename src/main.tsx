@@ -21,6 +21,7 @@ import './stage3.css'
 import './layout6.css'
 import './layout7.css'
 import './themes2.css'
+import './layout8.css'
 
 installCrosshair()
 
