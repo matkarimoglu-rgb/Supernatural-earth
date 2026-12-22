@@ -7,14 +7,18 @@ import { addTerrain, addTimeLines, applyTheme } from './layers2'
 import { drawIcon, ICON_IDS, EVENT_ICON } from './iconset'
 import { satDescribe } from './satellites'
 import { tx } from './lang'
+import { CmpState, gibsUrl, CMP_MAXZOOM } from './compare'
 
 const GLASS_RIM = true
+
+type Raster = { url: string; maxzoom: number } | null
 
 type Props = {
   globe: boolean
   data: Record<string, FC>
   vis: Record<string, boolean>
   hist: FC | null
+  cmp: CmpState | null
   point: { lat: number; lng: number } | null
   target: { lng: number; lat: number; zoom: number; n: number } | null
   evCats: string[] | null
@@ -139,19 +143,17 @@ function camDescribe(p: any): Sel {
   }
 }
 
-const fmtKm = (x: number) => (x >= 1000 ? Math.round(x).toLocaleString('ru-RU') + ' км' : x.toFixed(1) + ' км')
-
 export default function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markerRef = useRef<maplibregl.Marker | null>(null)
   const readyRef = useRef(false)
   const frame = useRef<Record<string, FC | undefined>>({})
+  const firstSym = useRef<string | undefined>(undefined)
+  const cmpKey = useRef('')
   const p = useRef(props)
   p.current = props
 
-  // Жесты штатные MapLibre: один палец двигает, два пальца меняют масштаб.
-  // В 3D перетаскивание вращает глобус, в 2D двигает карту.
   const applyMode = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
@@ -205,6 +207,39 @@ export default function MapView(props: Props) {
     ;(map.getSource('hist') as maplibregl.GeoJSONSource | undefined)?.setData((p.current.hist ?? EMPTY) as any)
   }
 
+  // Сравнение: два снимка под точками; ползунок меняет непрозрачность
+  const applyCompare = () => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    const c = p.current.cmp
+    const key = c ? gibsUrl(c.a) + '|' + gibsUrl(c.b) : ''
+    if (key !== cmpKey.current) {
+      for (const id of ['cmpA', 'cmpB']) {
+        if (map.getLayer(id)) map.removeLayer(id)
+        if (map.getSource(id)) map.removeSource(id)
+      }
+      cmpKey.current = key
+      if (c) {
+        const urls: [string, string][] = [['cmpA', gibsUrl(c.a)], ['cmpB', gibsUrl(c.b)]]
+        for (const [id, url] of urls) {
+          map.addSource(id, { type: 'raster', tiles: [url], tileSize: 256, maxzoom: CMP_MAXZOOM, attribution: 'NASA GIBS' })
+          map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0 } }, firstSym.current)
+        }
+      }
+    }
+    if (c) {
+      map.setPaintProperty('cmpA', 'raster-opacity', 1 - c.mix / 100)
+      map.setPaintProperty('cmpB', 'raster-opacity', c.mix / 100)
+    }
+  }
+
+  const applyRaster = () => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    const r = p.current.raster
+    void r
+  }
+
   const sendBounds = (map: maplibregl.Map) => {
     const b = map.getBounds()
     p.current.onBounds({ lamin: b.getSouth(), lamax: b.getNorth(), lomin: b.getWest(), lomax: b.getEast() })
@@ -245,11 +280,10 @@ export default function MapView(props: Props) {
       for (const k of ICON_IDS) {
         if (!map.hasImage(k)) map.addImage(k, drawIcon(k), { pixelRatio: 2 })
       }
-      const firstSym = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
-      // Исторические границы: под подписями и под точками
+      firstSym.current = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
       map.addSource('hist', { type: 'geojson', data: EMPTY as any })
-      map.addLayer({ id: 'hist-fill', type: 'fill', source: 'hist', paint: { 'fill-color': '#d9b26a', 'fill-opacity': 0.3 } }, firstSym)
-      map.addLayer({ id: 'hist-line', type: 'line', source: 'hist', paint: { 'line-color': '#f2e2b8', 'line-width': 1, 'line-opacity': 0.75 } }, firstSym)
+      map.addLayer({ id: 'hist-fill', type: 'fill', source: 'hist', paint: { 'fill-color': '#d9b26a', 'fill-opacity': 0.3 } }, firstSym.current)
+      map.addLayer({ id: 'hist-line', type: 'line', source: 'hist', paint: { 'line-color': '#f2e2b8', 'line-width': 1, 'line-opacity': 0.75 } }, firstSym.current)
       map.on('click', 'hist-fill', (e) => {
         const f = e.features?.[0]
         if (f) p.current.onHist(String(f.properties?.NAME ?? ''))
@@ -301,6 +335,7 @@ export default function MapView(props: Props) {
       apply()
       applyFilters()
       applyHist()
+      applyCompare()
       applyTheme(map, localStorage.getItem('obsidian.theme') || 'glass')
       sendBounds(map)
     })
@@ -360,6 +395,7 @@ export default function MapView(props: Props) {
 
   useEffect(() => { applyFilters() }, [JSON.stringify(props.evCats), props.quakeMode])
   useEffect(() => { applyHist() }, [props.hist])
+  useEffect(() => { applyCompare() }, [JSON.stringify(props.cmp)])
   useEffect(() => {
     const map = mapRef.current
     if (map && readyRef.current) setLabels(map, props.lang)
