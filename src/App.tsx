@@ -17,11 +17,13 @@ import Header from './Header'
 import ControlWin from './ControlWin'
 import InfoSearch from './InfoSearch'
 import HistPanel from './HistPanel'
+import ComparePanel from './ComparePanel'
 import SourceList from './SourceList'
 import PeriodBar from './PeriodBar'
 import { usePersist } from './persist'
 import { loadPeriod } from './periodData'
 import { exportData } from './exporter'
+import { defaultCmp, CmpState } from './compare'
 import { Place } from './lib'
 import { t, useLang } from './i18n'
 import { tx } from './lang'
@@ -82,6 +84,7 @@ export default function App() {
   const [period, setPeriod] = usePersist<number>('period', 1)
   const [periodBusy, setPeriodBusy] = useState(false)
   const [place, setPlace] = usePersist<Place | null>('place', null)
+  const [cmp, setCmp] = usePersist<CmpState>('cmp', defaultCmp())
   const [selected, setSelected] = useState<Sel | null>(null)
   const [query, setQuery] = useState('')
   const [searchMsg, setSearchMsg] = useState('')
@@ -100,7 +103,6 @@ export default function App() {
     return () => clearInterval(tm)
   }, [])
 
-  // Горячие клавиши: / — поиск, 1–9 — разделы, Esc — свернуть панель
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
@@ -123,7 +125,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Период: 7 и 30 дней загружаются отдельно; сутки — обычный режим
   async function applyPeriod(days: number) {
     if (days === 1) return
     setPeriodBusy(true)
@@ -201,6 +202,7 @@ export default function App() {
 
   const planes = (loader.data.planes?.features ?? []) as any[]
   const isDossier = active === 'DOSSIER'
+  const isTime = active === 'TIME MACHINE'
   const icao = selected?.rows.find((r) => r[0] === 'ICAO24')?.[1]
   const allKindsOn = ALL_KINDS.every((k) => kinds[k])
 
@@ -212,7 +214,8 @@ export default function App() {
           globe={globe}
           data={loader.data}
           vis={effVis}
-          hist={active === 'TIME MACHINE' ? hist : null}
+          hist={isTime ? hist : null}
+          cmp={isTime ? cmp : null}
           point={place}
           target={target}
           evCats={evCats}
@@ -336,8 +339,11 @@ export default function App() {
                   onCams={(f) => window.dispatchEvent(new CustomEvent('obs-frame', { detail: { cams: f } }))}
                 />
               )}
-              {active === 'TIME MACHINE' && (
-                <HistPanel name={histName} onData={setHist} onPick={setHistName} />
+              {isTime && (
+                <>
+                  <HistPanel name={histName} onData={setHist} onPick={setHistName} />
+                  <ComparePanel value={cmp} onChange={setCmp} />
+                </>
               )}
               {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
               {active === 'WORLD EVENTS' && <NewsPanel place={place} />}
