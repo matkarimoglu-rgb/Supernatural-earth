@@ -18,6 +18,7 @@ export const DICT: Record<string, [string, string]> = {
   'DOSSIER': ['ДОСЬЕ', 'DOSSIER'],
   'DATA VAULT': ['ХРАНИЛИЩЕ', 'DATA VAULT'],
   'SETTINGS': ['НАСТРОЙКИ', 'SETTINGS'],
+  'NAVIGATOR': ['НАВИГАТОР', 'NAVIGATOR'],
   COLLAPSE: ['СВЕРНУТЬ', 'COLLAPSE'],
   EXPAND: ['РАЗВЕРНУТЬ', 'EXPAND'],
   SEARCH: ['Город, страна или координаты (41.3, 69.2) и Enter', 'City, country or coordinates (41.3, 69.2) and Enter'],
@@ -69,7 +70,6 @@ export const DICT: Record<string, [string, string]> = {
     'Вход по логину и паролю добавим отдельным шагом вместе с облачным хранением.',
     'Login with username and password will be added as a separate step together with cloud storage.',
   ],
-  // Тексты внутри панелей
   CMD_HINT: ['Включите слои внизу и нажмите ОБНОВИТЬ ДАННЫЕ, затем выберите точку на карте.', 'Turn on the layers and press UPDATE DATA, then pick a point on the map.'],
   CMD_LAYERS_EMPTY: ['Нажмите на карту, чтобы выбрать место.', 'Click the map to select a place.'],
   CMD_DATA_ON_MAP: ['ДАННЫЕ НА КАРТЕ', 'DATA ON MAP'],
@@ -128,7 +128,6 @@ export const DICT: Record<string, [string, string]> = {
   SHIP_TITLE: ['Судно MMSI', 'Vessel MMSI'],
   TRAIN_TITLE: ['Поезд №', 'Train No.'],
   PLANE_TITLE: ['Самолёт', 'Aircraft'],
-  // Панели
   AIR_TITLE: ['АВИА-РЕЖИМ', 'AIR TRAFFIC'],
   TRAVEL_TITLE: ['РЕЖИМ ПУТЕШЕСТВЕННИКА', 'TRAVELLER MODE'],
   SAT_PANEL_TITLE: ['СПУТНИКОВЫЕ СНИМКИ', 'SATELLITE IMAGES'],
@@ -184,7 +183,6 @@ export const DICT: Record<string, [string, string]> = {
     'Scheduled and actual times are only in paid schedule APIs. Arrival here is an estimate at current speed. Photo: Planespotters, route: adsbdb.',
   ],
   FLIGHT_FROM: ['Пройдено', 'Covered'],
-  // Панели погоды и путешествия
   TRAV_CURRENT: ['ПОГОДА СЕЙЧАС', 'WEATHER NOW'],
   TRAV_FORECAST: ['ПРОГНОЗ', 'FORECAST'],
   TRAV_NEAR: ['РЯДОМ (500 КМ)', 'NEARBY (500 KM)'],
@@ -205,7 +203,6 @@ export const DICT: Record<string, [string, string]> = {
   TRAV_RAIN: ['дождь', 'rain'],
   TRAV_STATE: ['Состояние', 'Condition'],
   TRAV_TEMP: ['Температура', 'Temperature'],
-  // Погодные коды
   WX_0: ['Ясно', 'Clear'],
   WX_1: ['Преимущественно ясно', 'Mostly clear'],
   WX_2: ['Переменная облачность', 'Partly cloudy'],
@@ -221,7 +218,6 @@ export const DICT: Record<string, [string, string]> = {
   WX_SNOWFALL: ['Снегопад', 'Snowfall'],
   WX_STORM: ['Гроза', 'Thunderstorm'],
   WX_HAIL: ['Гроза с градом', 'Thunderstorm with hail'],
-  // Прочее
   NEARBY_NONE: ['Событий не найдено среди загруженных данных.', 'No events found in loaded data.'],
   OPEN_EVENT: ['Источник события', 'Event source'],
   SRC_LABEL: ['ИСТОЧНИКИ', 'SOURCES'],
@@ -230,12 +226,9 @@ export const DICT: Record<string, [string, string]> = {
   SATS_COUNT: ['Спутников рассчитано', 'Satellites computed'],
   DATA_LOST: ['Облако не подключено. После обновления страницы данные сбрасываются.', 'Cloud not connected. Data resets after page reload.'],
   CAT_EARTHQUAKE: ['Землетрясение', 'Earthquake'],
-  // Панель поиска и выбора
   NEWS_SOURCE_GOOGLE: ['Google News', 'Google News'],
-  // Камеры в подсказке
   CAM_TIP_TITLE: ['Фото с улицы', 'Street photo'],
   CAM_TIP_SRC: ['Mapillary', 'Mapillary'],
-  // Тревога и подсказки
   ZOOM_CLOSE: ['Приблизьте карту', 'Zoom in'],
   NO_NEWS_BY_PLACE: ['Новости по точке не найдены', 'No news for this point'],
 }
