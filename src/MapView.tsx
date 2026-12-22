@@ -18,6 +18,8 @@ type Props = {
   histMode: boolean
   point: { lat: number; lng: number } | null
   target: { lng: number; lat: number; zoom: number; n: number } | null
+  route: [number, number][] | null
+  ends: [[number, number], [number, number]] | null
   evCats: string[] | null
   quakeMode: 'all' | 'tsunami'
   lang: 'ru' | 'en'
@@ -86,7 +88,6 @@ function scaleLabels(map: maplibregl.Map) {
   }
 }
 
-// Центр полигона для подписи государства (среднее по самому большому контуру)
 function centroid(g: any): [number, number] | null {
   let ring: number[][] | null = null
   if (g?.type === 'Polygon') ring = g.coordinates[0]
@@ -115,13 +116,12 @@ function labelsOf(fc: FC | null): FC {
   return { type: 'FeatureCollection', features } as FC
 }
 
-// Приглушаем современные территории и подписи стран, пока открыта история
 const origPaint = new WeakMap<maplibregl.Map, Record<string, any>>()
 function setModernDim(map: maplibregl.Map, on: boolean) {
   let store = origPaint.get(map)
   if (!store) { store = {}; origPaint.set(map, store) }
   for (const l of map.getStyle().layers) {
-    if (/^(hist|hill|tz|ctry)/.test(l.id)) continue
+    if (/^(hist|hill|tz|ctry|route)/.test(l.id)) continue
     try {
       if (l.type === 'fill') {
         const key = l.id + ':fo'
@@ -191,10 +191,13 @@ function camDescribe(p: any): Sel {
   }
 }
 
+const EMPTY_LINE: any = { type: 'FeatureCollection', features: [] }
+
 export default function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markerRef = useRef<maplibregl.Marker | null>(null)
+  const endMarkers = useRef<maplibregl.Marker[]>([])
   const readyRef = useRef(false)
   const frame = useRef<Record<string, FC | undefined>>({})
   const p = useRef(props)
@@ -254,7 +257,6 @@ export default function MapView(props: Props) {
     ;(map.getSource('histlbl') as maplibregl.GeoJSONSource | undefined)?.setData(labelsOf(p.current.hist) as any)
   }
 
-  // Режим истории: показываем территории и подписи, современные слои приглушаем
   const applyHistMode = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
@@ -263,6 +265,31 @@ export default function MapView(props: Props) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
     }
     setModernDim(map, on)
+  }
+
+  // Маршрут: линия и две точки A и B
+  const applyRoute = () => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    const line = p.current.route
+    const fc: any = line
+      ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: {} }] }
+      : EMPTY_LINE
+    ;(map.getSource('route') as maplibregl.GeoJSONSource | undefined)?.setData(fc)
+    for (const m of endMarkers.current) m.remove()
+    endMarkers.current = []
+    const ends = p.current.ends
+    if (ends) {
+      ends.forEach(([lng, lat], i) => {
+        const el = document.createElement('div')
+        el.className = 'routeEnd'
+        el.textContent = i === 0 ? 'A' : 'B'
+        endMarkers.current.push(new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map))
+      })
+      const b = new maplibregl.LngLatBounds(ends[0], ends[1])
+      if (line) for (const c of line) b.extend(c as [number, number])
+      map.fitBounds(b, { padding: 80, duration: 900, maxZoom: 9 })
+    }
   }
 
   const sendBounds = (map: maplibregl.Map) => {
@@ -309,7 +336,6 @@ export default function MapView(props: Props) {
       const firstSymId = firstSym?.id
       const font = (firstSym?.layout as any)?.['text-font']
 
-      // Территории: цвет у каждого государства свой, заливка плотнее
       map.addSource('hist', { type: 'geojson', data: EMPTY as any })
       map.addLayer({
         id: 'hist-fill', type: 'fill', source: 'hist',
@@ -326,7 +352,6 @@ export default function MapView(props: Props) {
         if (f) p.current.onHist(String(f.properties?.NAME ?? ''))
       })
 
-      // Подписи государств: крупнее и ярче современных стран
       map.addSource('histlbl', { type: 'geojson', data: EMPTY as any })
       map.addLayer({
         id: 'hist-lbl', type: 'symbol', source: 'histlbl',
@@ -344,6 +369,19 @@ export default function MapView(props: Props) {
           'text-halo-width': 1.6,
         },
       })
+
+      // Маршрут навигатора: линия под точками объектов
+      map.addSource('route', { type: 'geojson', data: EMPTY_LINE })
+      map.addLayer({
+        id: 'route-casing', type: 'line', source: 'route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': 'rgba(0,0,0,0.55)', 'line-width': 8 },
+      }, firstSymId)
+      map.addLayer({
+        id: 'route-line', type: 'line', source: 'route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#ffd23f', 'line-width': 4.5, 'line-opacity': 0.95 },
+      }, firstSymId)
 
       for (const l of ALL) {
         try {
@@ -392,6 +430,7 @@ export default function MapView(props: Props) {
       applyFilters()
       applyHist()
       applyHistMode()
+      applyRoute()
       applyTheme(map, localStorage.getItem('obsidian.theme') || 'glass')
       sendBounds(map)
     })
@@ -438,6 +477,8 @@ export default function MapView(props: Props) {
       window.removeEventListener('obs-theme', onTheme)
       readyRef.current = false
       markerRef.current = null
+      for (const m of endMarkers.current) m.remove()
+      endMarkers.current = []
       map.remove()
       tip.remove()
     }
@@ -452,6 +493,7 @@ export default function MapView(props: Props) {
   useEffect(() => { applyFilters() }, [JSON.stringify(props.evCats), props.quakeMode])
   useEffect(() => { applyHist() }, [props.hist])
   useEffect(() => { applyHistMode() }, [props.histMode])
+  useEffect(() => { applyRoute() }, [JSON.stringify(props.route), JSON.stringify(props.ends)])
   useEffect(() => {
     const map = mapRef.current
     if (map && readyRef.current) setLabels(map, props.lang)
