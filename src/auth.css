@@ -28,3 +28,6 @@
 }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brandMark { width: 34px; height: 34px; object-fit: contain; flex: none; }
+
+.authLogoBox { display: flex; justify-content: center; margin-bottom: 4px; }
+.authLogoBox svg { filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.12)); }
