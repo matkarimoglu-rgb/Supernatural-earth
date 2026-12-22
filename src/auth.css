@@ -1,0 +1,23 @@
+.authWrap {
+  position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center;
+  background: radial-gradient(ellipse at 50% 35%, #2b2f36, #0b0c0e 75%);
+}
+.authCard { width: min(380px, 92vw); padding: 28px; display: flex; flex-direction: column; gap: 12px; }
+.authLogo { letter-spacing: 0.34em; font-weight: 600; color: var(--accent, #bfe3f7); text-align: center; margin-bottom: 6px; }
+.authCard .input { width: 100%; }
+.authCard .glow, .authCard .chip { width: 100%; }
+.authWait {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  background: #0b0c0e; color: #8a929d; font-size: 13px;
+}
+.authOut {
+  position: fixed; right: 12px; bottom: 96px; z-index: 50; font-size: 11px; padding: 6px 10px;
+  border-radius: 10px; background: rgba(40, 43, 48, 0.82); color: #e6e9ed;
+  border: 1px solid rgba(255, 255, 255, 0.25); cursor: pointer;
+}
+
+.syncBar {
+  position: fixed; right: 12px; bottom: 96px; z-index: 50; display: flex; flex-direction: column;
+  align-items: flex-end; gap: 6px; font-size: 11px; color: #cfd4da; max-width: 60vw; text-align: right;
+}
+.syncBar .authOut { position: static; }
