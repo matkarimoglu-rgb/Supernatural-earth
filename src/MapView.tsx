@@ -7,18 +7,15 @@ import { addTerrain, addTimeLines, applyTheme } from './layers2'
 import { drawIcon, ICON_IDS, EVENT_ICON } from './iconset'
 import { satDescribe } from './satellites'
 import { tx } from './lang'
-import { CmpState, gibsUrl, CMP_MAXZOOM } from './compare'
 
 const GLASS_RIM = true
-
-type Raster = { url: string; maxzoom: number } | null
 
 type Props = {
   globe: boolean
   data: Record<string, FC>
   vis: Record<string, boolean>
   hist: FC | null
-  cmp: CmpState | null
+  histMode: boolean
   point: { lat: number; lng: number } | null
   target: { lng: number; lat: number; zoom: number; n: number } | null
   evCats: string[] | null
@@ -89,6 +86,57 @@ function scaleLabels(map: maplibregl.Map) {
   }
 }
 
+// Центр полигона для подписи государства (среднее по самому большому контуру)
+function centroid(g: any): [number, number] | null {
+  let ring: number[][] | null = null
+  if (g?.type === 'Polygon') ring = g.coordinates[0]
+  else if (g?.type === 'MultiPolygon') {
+    for (const poly of g.coordinates) {
+      if (!ring || poly[0].length > ring.length) ring = poly[0]
+    }
+  }
+  if (!ring || !ring.length) return null
+  let x = 0
+  let y = 0
+  for (const [a, b] of ring) { x += a; y += b }
+  return [x / ring.length, y / ring.length]
+}
+
+function labelsOf(fc: FC | null): FC {
+  if (!fc) return EMPTY as FC
+  const features: any[] = []
+  for (const f of fc.features as any[]) {
+    const name = f.properties?.NAME
+    if (!name) continue
+    const c = centroid(f.geometry)
+    if (!c) continue
+    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: { name: String(name) } })
+  }
+  return { type: 'FeatureCollection', features } as FC
+}
+
+// Приглушаем современные территории и подписи стран, пока открыта история
+const origPaint = new WeakMap<maplibregl.Map, Record<string, any>>()
+function setModernDim(map: maplibregl.Map, on: boolean) {
+  let store = origPaint.get(map)
+  if (!store) { store = {}; origPaint.set(map, store) }
+  for (const l of map.getStyle().layers) {
+    if (/^(hist|hill|tz|ctry)/.test(l.id)) continue
+    try {
+      if (l.type === 'fill') {
+        const key = l.id + ':fo'
+        if (!(key in store)) store[key] = map.getPaintProperty(l.id, 'fill-opacity')
+        map.setPaintProperty(l.id, 'fill-opacity', on ? 0.22 : store[key] ?? 1)
+      }
+      if (l.type === 'symbol' && /country/i.test(l.id)) {
+        const key = l.id + ':to'
+        if (!(key in store)) store[key] = map.getPaintProperty(l.id, 'text-opacity')
+        map.setPaintProperty(l.id, 'text-opacity', on ? 0.28 : store[key] ?? 1)
+      }
+    } catch {}
+  }
+}
+
 const esc = (s: any) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as any)[c])
 const dt = (v: any) => {
@@ -149,8 +197,6 @@ export default function MapView(props: Props) {
   const markerRef = useRef<maplibregl.Marker | null>(null)
   const readyRef = useRef(false)
   const frame = useRef<Record<string, FC | undefined>>({})
-  const firstSym = useRef<string | undefined>(undefined)
-  const cmpKey = useRef('')
   const p = useRef(props)
   p.current = props
 
@@ -205,39 +251,18 @@ export default function MapView(props: Props) {
     const map = mapRef.current
     if (!map || !readyRef.current) return
     ;(map.getSource('hist') as maplibregl.GeoJSONSource | undefined)?.setData((p.current.hist ?? EMPTY) as any)
+    ;(map.getSource('histlbl') as maplibregl.GeoJSONSource | undefined)?.setData(labelsOf(p.current.hist) as any)
   }
 
-  // Сравнение: два снимка под точками; ползунок меняет непрозрачность
-  const applyCompare = () => {
+  // Режим истории: показываем территории и подписи, современные слои приглушаем
+  const applyHistMode = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
-    const c = p.current.cmp
-    const key = c ? gibsUrl(c.a) + '|' + gibsUrl(c.b) : ''
-    if (key !== cmpKey.current) {
-      for (const id of ['cmpA', 'cmpB']) {
-        if (map.getLayer(id)) map.removeLayer(id)
-        if (map.getSource(id)) map.removeSource(id)
-      }
-      cmpKey.current = key
-      if (c) {
-        const urls: [string, string][] = [['cmpA', gibsUrl(c.a)], ['cmpB', gibsUrl(c.b)]]
-        for (const [id, url] of urls) {
-          map.addSource(id, { type: 'raster', tiles: [url], tileSize: 256, maxzoom: CMP_MAXZOOM, attribution: 'NASA GIBS' })
-          map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0 } }, firstSym.current)
-        }
-      }
+    const on = p.current.histMode
+    for (const id of ['hist-fill', 'hist-line', 'hist-lbl']) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
     }
-    if (c) {
-      map.setPaintProperty('cmpA', 'raster-opacity', 1 - c.mix / 100)
-      map.setPaintProperty('cmpB', 'raster-opacity', c.mix / 100)
-    }
-  }
-
-  const applyRaster = () => {
-    const map = mapRef.current
-    if (!map || !readyRef.current) return
-    const r = p.current.raster
-    void r
+    setModernDim(map, on)
   }
 
   const sendBounds = (map: maplibregl.Map) => {
@@ -280,13 +305,44 @@ export default function MapView(props: Props) {
       for (const k of ICON_IDS) {
         if (!map.hasImage(k)) map.addImage(k, drawIcon(k), { pixelRatio: 2 })
       }
-      firstSym.current = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
+      const firstSym = map.getStyle().layers.find((l) => l.type === 'symbol')
+      const firstSymId = firstSym?.id
+      const font = (firstSym?.layout as any)?.['text-font']
+
+      // Территории: цвет у каждого государства свой, заливка плотнее
       map.addSource('hist', { type: 'geojson', data: EMPTY as any })
-      map.addLayer({ id: 'hist-fill', type: 'fill', source: 'hist', paint: { 'fill-color': '#d9b26a', 'fill-opacity': 0.3 } }, firstSym.current)
-      map.addLayer({ id: 'hist-line', type: 'line', source: 'hist', paint: { 'line-color': '#f2e2b8', 'line-width': 1, 'line-opacity': 0.75 } }, firstSym.current)
+      map.addLayer({
+        id: 'hist-fill', type: 'fill', source: 'hist',
+        paint: { 'fill-color': ['coalesce', ['get', 'color'], '#d9b26a'], 'fill-opacity': 0.5 },
+        layout: { visibility: 'none' },
+      }, firstSymId)
+      map.addLayer({
+        id: 'hist-line', type: 'line', source: 'hist',
+        paint: { 'line-color': '#f5ebcf', 'line-width': 1.2, 'line-opacity': 0.85 },
+        layout: { visibility: 'none' },
+      }, firstSymId)
       map.on('click', 'hist-fill', (e) => {
         const f = e.features?.[0]
         if (f) p.current.onHist(String(f.properties?.NAME ?? ''))
+      })
+
+      // Подписи государств: крупнее и ярче современных стран
+      map.addSource('histlbl', { type: 'geojson', data: EMPTY as any })
+      map.addLayer({
+        id: 'hist-lbl', type: 'symbol', source: 'histlbl',
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 1, 11, 4, 15, 7, 19],
+          'text-allow-overlap': false,
+          'text-padding': 6,
+          visibility: 'none',
+          ...(font ? { 'text-font': font } : {}),
+        } as any,
+        paint: {
+          'text-color': '#fff1cc',
+          'text-halo-color': 'rgba(10,10,12,0.85)',
+          'text-halo-width': 1.6,
+        },
       })
 
       for (const l of ALL) {
@@ -335,7 +391,7 @@ export default function MapView(props: Props) {
       apply()
       applyFilters()
       applyHist()
-      applyCompare()
+      applyHistMode()
       applyTheme(map, localStorage.getItem('obsidian.theme') || 'glass')
       sendBounds(map)
     })
@@ -395,7 +451,7 @@ export default function MapView(props: Props) {
 
   useEffect(() => { applyFilters() }, [JSON.stringify(props.evCats), props.quakeMode])
   useEffect(() => { applyHist() }, [props.hist])
-  useEffect(() => { applyCompare() }, [JSON.stringify(props.cmp)])
+  useEffect(() => { applyHistMode() }, [props.histMode])
   useEffect(() => {
     const map = mapRef.current
     if (map && readyRef.current) setLabels(map, props.lang)
