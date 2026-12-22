@@ -22,7 +22,10 @@ export default function Header(p: Props) {
   return (
     <header className="glass obsHead">
       <div className="obsRow obsRow1">
-        <div className="logo">EAGLE EYE</div>
+        <div className="brand">
+          <img className="brandMark" src="/logo.png" alt="" />
+          <div className="logo">EAGLE EYE</div>
+        </div>
         <input
           className="search"
           placeholder={t('SEARCH')}
