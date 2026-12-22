@@ -34,7 +34,6 @@ async function geocode(q: string): Promise<Pt> {
 }
 
 async function route(a: Pt, b: Pt) {
-  // overview=full с геометрией GeoJSON: линия маршрута для карты
   const u = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&steps=true`
   const r = await fetch(u)
   if (!r.ok) throw new Error(tx('сервис маршрутов недоступен', 'routing service unavailable'))
@@ -170,4 +169,46 @@ export default function NavPanel({ place, getBounds, onFly, onRoute }: Props) {
         placeholder={tx('Куда: город или координаты', 'To: city or coordinates')}
         onChange={(e) => setTo(e.target.value)}
       />
-      <div className="chips">
+            <div className="chips">
+        <button className="chip on" disabled={busy} onClick={build}>{tx('Построить маршрут', 'Build route')}</button>
+        <button className="chip" disabled={busy} onClick={clearRoute}>{tx('Очистить', 'Clear')}</button>
+        <button className="chip" disabled={busy} onClick={loadObjects}>{tx('Объекты на дорогах', 'Road objects')}</button>
+      </div>
+
+      {msg && <p className={msg.includes('Ошибка') || msg.includes('Error') ? 'err' : 'dim'}>{msg}</p>}
+
+      {res && (
+        <>
+          <div className="stat">
+            <div><b>{res.km.toFixed(1)} км</b>{tx('расстояние', 'distance')}</div>
+            <div><b>{fmtTime(res.sec)}</b>{tx('в пути', 'travel time')}</div>
+          </div>
+          <h2>{tx('МАНЁВРЫ', 'STEPS')}</h2>
+          {res.steps.map((s, i) => (
+            <p key={i} className="dim">{i + 1}. {stepText(s)}</p>
+          ))}
+        </>
+      )}
+
+      {objs.length > 0 && (
+        <>
+          <h2>{tx('СВЕТОФОРЫ И КАМЕРЫ', 'SIGNALS AND CAMERAS')}</h2>
+          {objs.slice(0, 60).map((o, i) => (
+            <button key={i} className="item" onClick={() => onFly(o.lng, o.lat)}>
+              {o.kind === 'camera' ? tx('Камера контроля скорости', 'Speed camera') : tx('Светофор', 'Traffic signal')}
+              <small>{o.lat.toFixed(4)}, {o.lng.toFixed(4)}</small>
+            </button>
+          ))}
+        </>
+      )}
+
+      <h2>{tx('ЧЕГО ПОКА НЕТ', 'NOT AVAILABLE YET')}</h2>
+      <p className="dim">
+        {tx(
+          'Цвет светофоров и ДТП в реальном времени требуют платного провайдера трафика (TomTom, HERE) с ключом. Дорожные знаки и номера дорог появятся на следующем шаге.',
+          'Live signal colours and live accidents need a paid traffic provider (TomTom, HERE) with a key. Road signs and route numbers come in the next step.'
+        )}
+      </p>
+    </>
+  )
+}
