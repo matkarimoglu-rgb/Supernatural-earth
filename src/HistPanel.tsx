@@ -8,7 +8,14 @@ const RAW = 'https://raw.githubusercontent.com/aourednik/historical-basemaps/mas
 
 type Props = { name: string | null; onData: (f: FC | null) => void; onPick: (name: string) => void }
 
-const yLabel = (y: number) => (y < 0 ? -y + tx(' до н. э.', ' BC') : y + tx(' н. э.', ' AD'))
+const yLabel = (y: number) => (y < 0 ? -y + tx(' до н.э.', ' BC') : y + tx(' н.э.', ' AD'))
+
+// Цвет государства из его названия: одно и то же государство всегда одного цвета
+const hue = (s: string) => {
+  let h = 0
+  for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360
+  return h
+}
 
 export default function HistPanel({ name, onData, onPick }: Props) {
   useLang()
@@ -18,7 +25,6 @@ export default function HistPanel({ name, onData, onPick }: Props) {
   const [msg, setMsg] = useState('')
   const [wiki, setWiki] = useState<any>(null)
 
-  // Список периодов из репозитория
   useEffect(() => {
     let stop = false
     setMsg(tx('Загрузка списка периодов...', 'Loading periods...'))
@@ -39,7 +45,6 @@ export default function HistPanel({ name, onData, onPick }: Props) {
     return () => { stop = true }
   }, [])
 
-  // Границы выбранного периода
   useEffect(() => {
     const y = years[idx]
     if (!y) return
@@ -49,7 +54,14 @@ export default function HistPanel({ name, onData, onPick }: Props) {
       .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
       .then((j: FC) => {
         if (stop) return
-        onData(j)
+        const colored: FC = {
+          type: 'FeatureCollection',
+          features: j.features.map((f: any) => ({
+            ...f,
+            properties: { ...f.properties, color: `hsl(${hue(String(f.properties?.NAME || ''))}, 55%, 52%)` },
+          })),
+        }
+        onData(colored)
         const set = new Set<string>()
         for (const f of j.features as any[]) if (f.properties?.NAME) set.add(String(f.properties.NAME))
         setNames(Array.from(set).sort())
@@ -61,7 +73,6 @@ export default function HistPanel({ name, onData, onPick }: Props) {
 
   useEffect(() => () => onData(null), [])
 
-  // Описание выбранного государства из Википедии
   useEffect(() => {
     if (!name) { setWiki(null); return }
     let stop = false
@@ -87,9 +98,9 @@ export default function HistPanel({ name, onData, onPick }: Props) {
   return (
     <>
       <h2>{tx('МАШИНА ВРЕМЕНИ', 'TIME MACHINE')}</h2>
-      {cur ? (
+      {cur && (
         <>
-          <p><b>{yLabel(cur.y)}</b></p>
+          <p className="histYear"><b>{yLabel(cur.y)}</b></p>
           <input
             className="histRange"
             type="range"
@@ -98,12 +109,12 @@ export default function HistPanel({ name, onData, onPick }: Props) {
             value={idx}
             onChange={(e) => setIdx(+e.target.value)}
           />
-          <div className="row">
+          <div className="histRow">
             <span>{yLabel(years[0].y)}</span>
             <span>{yLabel(years[years.length - 1].y)}</span>
           </div>
         </>
-      ) : null}
+      )}
       {msg && <p className={msg.includes('Ошибка') || msg.includes('error') ? 'err' : 'dim'}>{msg}</p>}
 
       {name && (
@@ -136,8 +147,8 @@ export default function HistPanel({ name, onData, onPick }: Props) {
 
       <p className="dim">
         {tx(
-          'Источник границ: репозиторий aourednik/historical-basemaps (GitHub). Границы приблизительные. Проверьте лицензию данных перед коммерческим использованием.',
-          'Border source: aourednik/historical-basemaps repository (GitHub). Borders are approximate. Check the data license before commercial use.'
+          'Источник границ: aourednik/historical-basemaps (GitHub). Границы приблизительные. Проверьте лицензию данных перед коммерческим использованием.',
+          'Border source: aourednik/historical-basemaps (GitHub). Borders are approximate. Check the data license before commercial use.'
         )}
       </p>
     </>
