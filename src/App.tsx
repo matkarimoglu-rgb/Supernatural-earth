@@ -14,12 +14,12 @@ import DossierPage from './DossierPage'
 import FlightCard from './flight'
 import SettingsPanel from './SettingsPanel'
 import Header from './Header'
-import ControlWin from './ControlWin'
 import InfoSearch from './InfoSearch'
 import HistPanel from './HistPanel'
 import SourceList from './SourceList'
 import PeriodBar from './PeriodBar'
 import Collapsible from './Collapsible'
+import NavPanel from './NavPanel'
 import { usePersist } from './persist'
 import { loadPeriod } from './periodData'
 import { exportData } from './exporter'
@@ -32,7 +32,7 @@ import { choosePointFn, searchFn } from './geoSearch'
 
 const NAV = [
   'COMMAND CENTER', 'AIR TRAFFIC', 'MARITIME', 'LAND TRANSPORT', 'WEATHER', 'STREET CAMS',
-  'NATURAL EVENTS', 'WORLD EVENTS', 'TIME MACHINE', 'DOSSIER', 'PEOPLE SEARCH', 'DATA VAULT', 'SETTINGS',
+  'NATURAL EVENTS', 'WORLD EVENTS', 'TIME MACHINE', 'NAVIGATOR', 'DOSSIER', 'PEOPLE SEARCH', 'DATA VAULT', 'SETTINGS',
 ]
 const navLabel = (id: string) => (id === 'PEOPLE SEARCH' ? tx('ПОИСК ЛЮДЕЙ', 'PEOPLE SEARCH') : t(id))
 const SOON = ['DATA VAULT']
@@ -73,6 +73,7 @@ const SECTION_LAYERS: Record<string, string[]> = {
   'LAND TRANSPORT': ['trains'],
   'STREET CAMS': [],
   'TIME MACHINE': [],
+  'NAVIGATOR': [],
   'NATURAL EVENTS': ['quakes', 'events'],
   'WEATHER': ['quakes', 'events'],
   'WORLD EVENTS': [],
@@ -183,7 +184,6 @@ export default function App() {
   const isDossier = active === 'DOSSIER'
   const isTime = active === 'TIME MACHINE'
 
-  // В Машине времени слои спрятаны: видны только границы и территории
   const effVis = isTime
     ? { quakes: false, events: false, planes: false, ships: false, trains: false, sats: false, cams: false }
     : { ...vis, quakes: !!vis.quakes && quakeOn, events: !!vis.events && eventsOn }
@@ -259,6 +259,13 @@ export default function App() {
         />
       )}
       {isTime && <HistPanel name={histName} onData={setHist} onPick={setHistName} />}
+      {active === 'NAVIGATOR' && (
+        <NavPanel
+          place={place}
+          getBounds={() => bounds.current}
+          onFly={(lng, lat) => setTarget({ lng, lat, zoom: 12, n: Date.now() })}
+        />
+      )}
       {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
       {active === 'WORLD EVENTS' && <NewsPanel place={place} />}
       {active === 'PEOPLE SEARCH' && <InfoSearch />}
@@ -316,7 +323,7 @@ export default function App() {
           histMode={isTime}
           point={place}
           target={target}
-          evCats={evCats}
+          evCats={eventsOn ? evCats : []}
           quakeMode={quakeMode}
           lang={lang}
           onSelect={setSelected}
@@ -402,15 +409,11 @@ export default function App() {
         {!isDossier && infoOpen && (
           <div className="rightcol">
             <Collapsible title={tx('ОБЩЕЕ', 'OVERVIEW')}>
-              <ControlWin
-                place={place}
-                loading={periodBusy || loader.loading}
-                onUpdate={updateAll}
-                live={loader.live}
-                onLive={() => loader.setLive(!loader.live)}
-                liveSec={loader.liveSec}
-                onCycle={loader.cycleLiveSec}
-              />
+              <div className="ctrlwin">
+                <div className="hstats">
+                  <div className="hstat"><span>{t('SCALE')}</span><b>{hudZ()}</b></div>
+                </div>
+              </div>
             </Collapsible>
             <Collapsible title={tx('ПЕРИОД И ЭКСПОРТ', 'PERIOD & EXPORT')}>
               <PeriodBar
@@ -431,4 +434,8 @@ export default function App() {
       </div>
     </>
   )
+}
+
+function hudZ() {
+  return '—'
 }
