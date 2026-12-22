@@ -17,14 +17,12 @@ import Header from './Header'
 import ControlWin from './ControlWin'
 import InfoSearch from './InfoSearch'
 import HistPanel from './HistPanel'
-import ComparePanel from './ComparePanel'
 import SourceList from './SourceList'
 import PeriodBar from './PeriodBar'
 import Collapsible from './Collapsible'
 import { usePersist } from './persist'
 import { loadPeriod } from './periodData'
 import { exportData } from './exporter'
-import { defaultCmp, CmpState } from './compare'
 import { Place } from './lib'
 import { t, useLang } from './i18n'
 import { tx } from './lang'
@@ -99,8 +97,6 @@ export default function App() {
   const [period, setPeriod] = usePersist<number>('period', 1)
   const [periodBusy, setPeriodBusy] = useState(false)
   const [place, setPlace] = usePersist<Place | null>('place', null)
-  const [cmp, setCmp] = usePersist<CmpState>('cmp', defaultCmp())
-  const [cmpOn, setCmpOn] = useState(false)
   const [selected, setSelected] = useState<Sel | null>(null)
   const [query, setQuery] = useState('')
   const [searchMsg, setSearchMsg] = useState('')
@@ -119,7 +115,6 @@ export default function App() {
     return () => clearInterval(tm)
   }, [])
 
-  // Период событий: грузится сразу, при смене и каждые 5 минут
   useEffect(() => {
     applyPeriod(period)
     const tm = setInterval(() => applyPeriod(period), 5 * 60 * 1000)
@@ -169,13 +164,11 @@ export default function App() {
     setPeriod(days)
   }
 
-  // Обновить все источники: общие данные + период событий
   async function updateAll() {
     await loader.updateData()
     await applyPeriod(period)
   }
 
-  // Обновить только нужные слои: события идут через период, остальное — через свой источник
   function refreshIds(ids: string[]) {
     const other = ids.filter((i) => !PERIOD_IDS.includes(i))
     if (other.length) loader.updateIds(other)
@@ -190,11 +183,10 @@ export default function App() {
   const isDossier = active === 'DOSSIER'
   const isTime = active === 'TIME MACHINE'
 
-  // В Машине времени скрываем текущие слои, остаются только границы и выбранный снимок
-  const baseVis = isTime
+  // В Машине времени слои спрятаны: видны только границы и территории
+  const effVis = isTime
     ? { quakes: false, events: false, planes: false, ships: false, trains: false, sats: false, cams: false }
     : { ...vis, quakes: !!vis.quakes && quakeOn, events: !!vis.events && eventsOn }
-  const effVis = baseVis
 
   function openModule(m: string) {
     setActive(m)
@@ -266,15 +258,7 @@ export default function App() {
           onCams={(f) => window.dispatchEvent(new CustomEvent('obs-frame', { detail: { cams: f } }))}
         />
       )}
-      {isTime && (
-        <>
-          <HistPanel name={histName} onData={setHist} onPick={setHistName} />
-          <button className="chip cmpToggle" onClick={() => setCmpOn(!cmpOn)}>
-            {cmpOn ? tx('Скрыть сравнение снимков', 'Hide image comparison') : tx('Сравнить два спутниковых снимка', 'Compare two satellite images')}
-          </button>
-          {cmpOn && <ComparePanel value={cmp} onChange={setCmp} />}
-        </>
-      )}
+      {isTime && <HistPanel name={histName} onData={setHist} onPick={setHistName} />}
       {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
       {active === 'WORLD EVENTS' && <NewsPanel place={place} />}
       {active === 'PEOPLE SEARCH' && <InfoSearch />}
@@ -329,7 +313,7 @@ export default function App() {
           data={loader.data}
           vis={effVis}
           hist={isTime ? hist : null}
-          cmp={isTime && cmpOn ? cmp : null}
+          histMode={isTime}
           point={place}
           target={target}
           evCats={evCats}
