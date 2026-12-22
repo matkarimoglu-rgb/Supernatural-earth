@@ -1,14 +1,15 @@
 import { FC } from './sources'
 
-const iso = (d: Date) => d.toISOString().slice(0, 10)
+const iso = (d: Date) => d.toISOString().slice(0, 19)
 
-// Землетрясения за период (USGS, магнитуда от 2.5) и события NASA EONET за период
+// Период от текущего момента назад. Для 24 часов берём все магнитуды, для 7 и 30 дней — от 2.5.
 export async function loadPeriod(days: number): Promise<{ quakes: FC; events: FC }> {
   const end = new Date()
-  const start = new Date(end.getTime() - days * 86400000)
+  const start = new Date(end.getTime() - days * 864e5)
+  const minMag = days === 1 ? 0 : 2.5
 
   const qr = await fetch(
-    'https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minmagnitude=2.5' +
+    'https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minmagnitude=' + minMag +
       '&starttime=' + iso(start) + '&endtime=' + iso(end)
   )
   if (!qr.ok) throw new Error('USGS HTTP ' + qr.status)
