@@ -1,0 +1,4 @@
+.cmpRow { display: flex; gap: 8px; flex-wrap: wrap; }
+.cmpRow .f-lb { flex: 1 1 120px; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+.cmpSlider { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 12px; color: var(--accent, #bfe3f7); }
+.cmpSlider input[type="range"] { flex: 1; accent-color: var(--accent, #bfe3f7); }
