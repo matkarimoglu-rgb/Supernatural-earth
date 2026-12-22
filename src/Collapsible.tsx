@@ -6,7 +6,15 @@ export default function Collapsible({ title, defaultOpen = true, children }: Pro
   const [open, setOpen] = useState(defaultOpen)
   return (
     <div className="colWrap">
-      <button className="colHead" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className="colHead"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen((o) => !o)
+        }}
+      >
         <span>{title}</span>
         <span className="colArrow">{open ? '▾' : '▸'}</span>
       </button>
