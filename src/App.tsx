@@ -66,6 +66,19 @@ const LAYER_CHIPS = [
   { id: 'sats', key: 'SATS' },
 ]
 
+// Какие слои включает каждый раздел и что нужно обновить при его выборе
+const SECTION_LAYERS: Record<string, string[]> = {
+  'COMMAND CENTER': ['quakes', 'events', 'planes', 'ships', 'trains'],
+  'AIR TRAFFIC': ['planes'],
+  'MARITIME': ['ships'],
+  'LAND TRANSPORT': ['trains'],
+  'STREET CAMS': [],
+  'TIME MACHINE': ['quakes'],
+  'NATURAL EVENTS': ['quakes', 'events'],
+  'WEATHER': ['quakes', 'events'],
+  'WORLD EVENTS': [],
+}
+
 const clock = (d: Date, tz: string) => {
   try { return d.toLocaleTimeString('en-GB', { timeZone: tz, hour12: false }) }
   catch { return d.toISOString().slice(11, 19) }
@@ -81,6 +94,7 @@ export default function App() {
     quakes: true, events: true, planes: true, ships: true, trains: true, sats: false,
   })
   const [kinds, setKinds] = usePersist<Record<string, boolean>>('kinds', initKinds())
+  const [natOpen, setNatOpen] = useState(false)
   const [period, setPeriod] = usePersist<number>('period', 1)
   const [periodBusy, setPeriodBusy] = useState(false)
   const [place, setPlace] = usePersist<Place | null>('place', null)
@@ -145,6 +159,7 @@ export default function App() {
     applyPeriod(days)
   }
 
+  // UPDATE DATA: общая информация по всем источникам, с учётом периода
   async function updateAll() {
     await loader.updateData()
     if (period > 1) await applyPeriod(period)
@@ -160,22 +175,28 @@ export default function App() {
   const effVis = { ...vis, quakes: !!vis.quakes && quakeOn, events: !!vis.events && eventsOn }
   const quakeMode: 'all' | 'tsunami' = kinds.quakes ? 'all' : 'tsunami'
 
+  // Выбор раздела сразу включает его слои и запускает их обновление
   function openModule(m: string) {
     setActive(m)
     setSelected(null)
-    if (m === 'COMMAND CENTER') setVis({ quakes: true, events: true, planes: true, ships: true, trains: true, sats: true })
-    else if (m === 'AIR TRAFFIC') setVis({ planes: true })
-    else if (m === 'MARITIME') {
-      setVis({ ships: true })
-      setTarget({ lat: 60.2, lng: 24.0, zoom: 5, n: Date.now() })
-    } else if (m === 'LAND TRANSPORT') {
-      setVis({ trains: true })
-      setTarget({ lat: 63.0, lng: 26.0, zoom: 4.6, n: Date.now() })
-    } else if (m === 'STREET CAMS') setVis({ cams: true })
-    else if (m === 'TIME MACHINE') setVis({})
-    else if (m === 'NATURAL EVENTS') setVis({ quakes: true, events: true })
-    else if (m === 'WEATHER') setVis({ quakes: true, events: true })
-    else if (m === 'WORLD EVENTS') setVis({})
+    const want = SECTION_LAYERS[m] ?? []
+    const nextVis: Record<string, boolean> = { quakes: false, events: false, planes: false, ships: false, trains: false, sats: false, cams: false }
+    for (const id of want) nextVis[id] = true
+    if (m === 'COMMAND CENTER') Object.assign(nextVis, { sats: true })
+    if (m === 'SATELLITE') nextVis.sats = true
+    if (m === 'STREET CAMS') nextVis.cams = true
+    setVis(nextVis)
+    if (m === 'MARITIME') setTarget({ lat: 60.2, lng: 24.0, zoom: 5, n: Date.now() })
+    if (m === 'LAND TRANSPORT') setTarget({ lat: 63.0, lng: 26.0, zoom: 4.6, n: Date.now() })
+    if (want.length) setTimeout(() => loader.updateIds(want), 0)
+  }
+
+  function toggleNatural() {
+    if (active === 'NATURAL EVENTS') setNatOpen((o) => !o)
+    else {
+      openModule('NATURAL EVENTS')
+      setNatOpen(true)
+    }
   }
 
   async function choosePoint(lng: number, lat: number) {
@@ -253,12 +274,17 @@ export default function App() {
           </button>
           {NAV.map((id, i) => (
             <div key={id}>
-              <button className={'nav' + (id === active ? ' on' : '')} title={navLabel(id) + ' (' + (i + 1) + ')'} onClick={() => openModule(id)}>
+              <button
+                className={'nav' + (id === active ? ' on' : '')}
+                title={navLabel(id) + ' (' + (i + 1) + ')'}
+                onClick={() => (id === 'NATURAL EVENTS' ? toggleNatural() : openModule(id))}
+              >
                 {id === 'STREET CAMS' ? <CamIcon /> : <Icon name={id} />}
                 <span>{navLabel(id)}</span>
               </button>
-              {id === 'NATURAL EVENTS' && active === 'NATURAL EVENTS' && (
+              {id === 'NATURAL EVENTS' && active === 'NATURAL EVENTS' && natOpen && (
                 <div className="navsub">
+                  <button className="chip" onClick={() => setNatOpen(false)}>{tx('Свернуть', 'Collapse')}</button>
                   <button className={'chip' + (allKindsOn ? ' on' : '')} onClick={() => setKinds(initKinds())}>
                     {t('ALL')}
                   </button>
@@ -373,7 +399,11 @@ export default function App() {
                       <button
                         key={l.id}
                         className={'chip' + (vis[l.id] ? ' on' : '')}
-                        onClick={() => setVis({ ...vis, [l.id]: !vis[l.id] })}
+                        onClick={() => {
+                          const next = !vis[l.id]
+                          setVis({ ...vis, [l.id]: next })
+                          if (next) loader.updateIds([l.id])
+                        }}
                       >
                         {t(l.key)}
                       </button>
