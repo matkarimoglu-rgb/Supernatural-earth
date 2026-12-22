@@ -6,6 +6,8 @@ const THEMES: [string, string][] = [
   ['hud', 'HUD синий'],
   ['atlas', 'Атлас (чёрный)'],
   ['spy', 'Шпионская'],
+  ['batcave', 'Бэтпещера'],
+  ['shield', 'S.H.I.E.L.D.'],
 ]
 
 export default function ThemeSwitch() {
