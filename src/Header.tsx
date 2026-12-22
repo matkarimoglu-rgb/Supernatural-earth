@@ -22,7 +22,7 @@ export default function Header(p: Props) {
   return (
     <header className="glass obsHead">
       <div className="obsRow obsRow1">
-        <div className="logo">OBSIDIAN</div>
+        <div className="logo">EAGLE EYE</div>.
         <input
           className="search"
           placeholder={t('SEARCH')}
