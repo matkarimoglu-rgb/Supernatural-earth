@@ -21,3 +21,10 @@
   align-items: flex-end; gap: 6px; font-size: 11px; color: #cfd4da; max-width: 60vw; text-align: right;
 }
 .syncBar .authOut { position: static; }
+
+.authImg {
+  display: block; width: min(260px, 70%); height: auto; margin: 0 auto 6px;
+  filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.15));
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brandMark { width: 34px; height: 34px; object-fit: contain; flex: none; }
