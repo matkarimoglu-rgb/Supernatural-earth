@@ -18,7 +18,10 @@ import ControlWin from './ControlWin'
 import InfoSearch from './InfoSearch'
 import HistPanel from './HistPanel'
 import SourceList from './SourceList'
+import PeriodBar from './PeriodBar'
 import { usePersist } from './persist'
+import { loadPeriod } from './periodData'
+import { exportData } from './exporter'
 import { Place } from './lib'
 import { t, useLang } from './i18n'
 import { tx } from './lang'
@@ -76,6 +79,8 @@ export default function App() {
     quakes: true, events: true, planes: true, ships: true, trains: true, sats: false,
   })
   const [kinds, setKinds] = usePersist<Record<string, boolean>>('kinds', initKinds())
+  const [period, setPeriod] = usePersist<number>('period', 1)
+  const [periodBusy, setPeriodBusy] = useState(false)
   const [place, setPlace] = usePersist<Place | null>('place', null)
   const [selected, setSelected] = useState<Sel | null>(null)
   const [query, setQuery] = useState('')
@@ -116,6 +121,36 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Период: 7 и 30 дней загружаются отдельно; сутки — обычный режим
+  async function applyPeriod(days: number) {
+    if (days === 1) return
+    setPeriodBusy(true)
+    try {
+      const r = await loadPeriod(days)
+      loader.setDataFor('quakes', r.quakes)
+      loader.setDataFor('events', r.events)
+      setSearchMsg(tx('Период: ', 'Period: ') + days + tx(' дн., землетрясений: ', ' d., quakes: ') + r.quakes.features.length)
+    } catch (e: any) {
+      setSearchMsg(tx('Период: ошибка (', 'Period error (') + e.message + ')')
+    } finally {
+      setPeriodBusy(false)
+    }
+  }
+
+  function changePeriod(days: number) {
+    setPeriod(days)
+    applyPeriod(days)
+  }
+
+  async function updateAll() {
+    await loader.updateData()
+    if (period > 1) await applyPeriod(period)
+  }
+
+  useEffect(() => {
+    if (period > 1) applyPeriod(period)
   }, [])
 
   const evCats = evCatsOf(kinds)
@@ -263,11 +298,17 @@ export default function App() {
             <ControlWin
               place={place}
               loading={loader.loading}
-              onUpdate={loader.updateData}
+              onUpdate={updateAll}
               live={loader.live}
               onLive={() => loader.setLive(!loader.live)}
               liveSec={loader.liveSec}
               onCycle={loader.cycleLiveSec}
+            />
+            <PeriodBar
+              period={period}
+              onPeriod={changePeriod}
+              busy={periodBusy}
+              onExport={(ids, fmt) => exportData(ids, loader.data, fmt)}
             />
             <aside className="glass info">
               <div className="infohead">
