@@ -14,6 +14,7 @@ import DossierPage from './DossierPage'
 import FlightCard from './flight'
 import SettingsPanel from './SettingsPanel'
 import Header from './Header'
+import ControlWin from './ControlWin'
 import InfoSearch from './InfoSearch'
 import HistPanel from './HistPanel'
 import SourceList from './SourceList'
@@ -102,6 +103,8 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [searchMsg, setSearchMsg] = useState('')
   const [target, setTarget] = useState<any>(null)
+  const [route, setRoute] = useState<[number, number][] | null>(null)
+  const [ends, setEnds] = useState<[[number, number], [number, number]] | null>(null)
   const [hist, setHist] = useState<FC | null>(null)
   const [histName, setHistName] = useState<string | null>(null)
   const [infoOpen, setInfoOpen] = useState(true)
@@ -165,6 +168,7 @@ export default function App() {
     setPeriod(days)
   }
 
+  // UPDATE DATA: все источники разом и период событий
   async function updateAll() {
     await loader.updateData()
     await applyPeriod(period)
@@ -264,6 +268,7 @@ export default function App() {
           place={place}
           getBounds={() => bounds.current}
           onFly={(lng, lat) => setTarget({ lng, lat, zoom: 12, n: Date.now() })}
+          onRoute={(line, e) => { setRoute(line); setEnds(e) }}
         />
       )}
       {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
@@ -323,6 +328,8 @@ export default function App() {
           histMode={isTime}
           point={place}
           target={target}
+          route={route}
+          ends={ends}
           evCats={eventsOn ? evCats : []}
           quakeMode={quakeMode}
           lang={lang}
@@ -409,11 +416,15 @@ export default function App() {
         {!isDossier && infoOpen && (
           <div className="rightcol">
             <Collapsible title={tx('ОБЩЕЕ', 'OVERVIEW')}>
-              <div className="ctrlwin">
-                <div className="hstats">
-                  <div className="hstat"><span>{t('SCALE')}</span><b>{hudZ()}</b></div>
-                </div>
-              </div>
+              <ControlWin
+                place={place}
+                loading={periodBusy || loader.loading}
+                onUpdate={updateAll}
+                live={loader.live}
+                onLive={() => loader.setLive(!loader.live)}
+                liveSec={loader.liveSec}
+                onCycle={loader.cycleLiveSec}
+              />
             </Collapsible>
             <Collapsible title={tx('ПЕРИОД И ЭКСПОРТ', 'PERIOD & EXPORT')}>
               <PeriodBar
@@ -434,8 +445,4 @@ export default function App() {
       </div>
     </>
   )
-}
-
-function hudZ() {
-  return '—'
 }
