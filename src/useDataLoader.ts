@@ -30,8 +30,8 @@ export function useDataLoader(
     setData((d) => ({ ...d, [id]: f }))
   }
 
-  async function updateData() {
-    const ids = LAYERS.map((l) => l.id).filter((id) => vis[id])
+  // Обновляет указанные слои; без списка — все слои
+  async function updateIds(ids: string[]) {
     if (!ids.length || busy.current) return
     busy.current = true
     setLoading(true)
@@ -47,7 +47,11 @@ export function useDataLoader(
       out.forEach((o) => { if (o.data) n[o.result.id] = o.data })
       return n
     })
-    setResults(out.map((o) => o.result))
+    setResults((prev) => {
+      const map = new Map(prev.map((r) => [r.id, r]))
+      out.forEach((o) => map.set(o.result.id, o.result))
+      return Array.from(map.values())
+    })
     if (out.some((o) => o.result.ok)) setLastUpdate(new Date().toISOString().slice(11, 19) + ' UTC')
     if (out.some((o) => o.result.message.includes('429'))) {
       setLive(false)
@@ -57,13 +61,18 @@ export function useDataLoader(
     setLoading(false)
   }
 
-  const upd = useRef(updateData)
-  upd.current = updateData
+  // Кнопка UPDATE DATA: все источники разом
+  async function updateData() {
+    await updateIds(LAYERS.map((l) => l.id))
+  }
+
+  const upd = useRef(updateIds)
+  upd.current = updateIds
 
   useEffect(() => {
     if (!live) return
-    upd.current()
-    const t = setInterval(() => upd.current(), liveSec * 1000)
+    upd.current(LAYERS.map((l) => l.id).filter((id) => vis[id]))
+    const t = setInterval(() => upd.current(LAYERS.map((l) => l.id).filter((id) => vis[id])), liveSec * 1000)
     return () => clearInterval(t)
   }, [live, liveSec])
 
@@ -100,5 +109,8 @@ export function useDataLoader(
 
   const cycleLiveSec = () => setLiveSec((s) => (s === 30 ? 60 : s === 60 ? 120 : 30))
 
-  return { data, results, lastUpdate, loading, live, setLive, liveSec, cycleLiveSec, satMsg, okCount, updateData, setDataFor }
+  return {
+    data, results, lastUpdate, loading, live, setLive, liveSec, cycleLiveSec,
+    satMsg, okCount, updateData, updateIds, setDataFor,
+  }
 }
