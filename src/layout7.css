@@ -1,0 +1,13 @@
+/* Блок дат в Машине времени: год, ползунок и подписи не наезжают друг на друга */
+.histYear { font-size: 16px; margin: 6px 0 4px; line-height: 1.3; }
+.histYear b { font-weight: 600; color: var(--text, #eceef0); }
+.histRange { width: 100%; accent-color: var(--accent, #bfe3f7); margin: 6px 0 2px; }
+.histRow {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  flex-wrap: wrap; font-size: 11px; color: var(--dim, #aeb4bb);
+}
+.histRow span { flex: 1 1 40%; min-width: 0; overflow-wrap: anywhere; }
+.histRow span:last-child { text-align: right; }
+
+/* Кнопки-территории переносятся и не растягивают панель */
+.info .chips .chip { white-space: normal; text-align: left; max-width: 100%; }
