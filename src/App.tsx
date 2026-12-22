@@ -17,10 +17,12 @@ import Header from './Header'
 import ControlWin from './ControlWin'
 import InfoSearch from './InfoSearch'
 import HistPanel from './HistPanel'
+import SourceList from './SourceList'
+import { usePersist } from './persist'
 import { Place } from './lib'
 import { t, useLang } from './i18n'
 import { tx } from './lang'
-import { LAYERS, describe, Result, Sel, Bounds, FC } from './sources'
+import { LAYERS, describe, Sel, Bounds, FC } from './sources'
 import { useDataLoader } from './useDataLoader'
 import { choosePointFn, searchFn } from './geoSearch'
 
@@ -66,19 +68,19 @@ const clock = (d: Date, tz: string) => {
 
 export default function App() {
   const lang = useLang()
-  const [active, setActive] = useState('COMMAND CENTER')
+  const [active, setActive] = usePersist<string>('active', 'COMMAND CENTER')
   const [now, setNow] = useState(new Date())
-  const [tz, setTz] = useState('UTC')
-  const [globe, setGlobe] = useState(true)
-  const [vis, setVis] = useState<Record<string, boolean>>({
+  const [tz, setTz] = usePersist<string>('tz', 'UTC')
+  const [globe, setGlobe] = usePersist<boolean>('globe', true)
+  const [vis, setVis] = usePersist<Record<string, boolean>>('vis', {
     quakes: true, events: true, planes: true, ships: true, trains: true, sats: false,
   })
-  const [kinds, setKinds] = useState<Record<string, boolean>>(initKinds)
+  const [kinds, setKinds] = usePersist<Record<string, boolean>>('kinds', initKinds())
+  const [place, setPlace] = usePersist<Place | null>('place', null)
   const [selected, setSelected] = useState<Sel | null>(null)
   const [query, setQuery] = useState('')
   const [searchMsg, setSearchMsg] = useState('')
   const [target, setTarget] = useState<any>(null)
-  const [place, setPlace] = useState<Place | null>(null)
   const [hist, setHist] = useState<FC | null>(null)
   const [histName, setHistName] = useState<string | null>(null)
   const [infoOpen, setInfoOpen] = useState(true)
@@ -91,6 +93,29 @@ export default function App() {
   useEffect(() => {
     const tm = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(tm)
+  }, [])
+
+  // Горячие клавиши: / — поиск, 1–9 — разделы, Esc — свернуть панель
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      const typing = !!el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
+      if (typing) {
+        if (e.key === 'Escape') el?.blur()
+        return
+      }
+      if (e.key === '/') {
+        e.preventDefault()
+        ;(document.querySelector('.obsHead .search') as HTMLInputElement | null)?.focus()
+      } else if (e.key === 'Escape') {
+        setInfoOpen(false)
+      } else if (/^[1-9]$/.test(e.key)) {
+        const id = NAV[Number(e.key) - 1]
+        if (id) openModule(id)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   const evCats = evCatsOf(kinds)
@@ -188,9 +213,9 @@ export default function App() {
             </svg>
             <span>{t('COLLAPSE')}</span>
           </button>
-          {NAV.map((id) => (
+          {NAV.map((id, i) => (
             <div key={id}>
-              <button className={'nav' + (id === active ? ' on' : '')} title={navLabel(id)} onClick={() => openModule(id)}>
+              <button className={'nav' + (id === active ? ' on' : '')} title={navLabel(id) + ' (' + (i + 1) + ')'} onClick={() => openModule(id)}>
                 {id === 'STREET CAMS' ? <CamIcon /> : <Icon name={id} />}
                 <span>{navLabel(id)}</span>
               </button>
@@ -310,14 +335,7 @@ export default function App() {
                 </div>
               )}
 
-              <h2>{t('SOURCES_H')}</h2>
-              <p className="dim">{t('LAST_UPDATE')}: {loader.lastUpdate}</p>
-              {loader.results.map((r: Result) => (
-                <p key={r.id} className={r.ok ? 'dim' : 'err'}>
-                  {r.name}: {r.message} ({r.ms} мс)
-                </p>
-              ))}
-              {loader.satMsg && <p className={loader.satMsg.includes('ошибка') ? 'err' : 'dim'}>{loader.satMsg}</p>}
+              <SourceList results={loader.results} lastUpdate={loader.lastUpdate} satMsg={loader.satMsg} />
             </aside>
           </div>
         )}
