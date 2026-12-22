@@ -1,5 +1,6 @@
 import { t, useLang } from './i18n'
 import ThemeSwitch from './ThemeSwitch'
+import logoUrl from './logo.png'
 
 const TZS = [
   'UTC', 'Asia/Tashkent', 'Europe/Moscow', 'Europe/London', 'Europe/Berlin', 'Europe/Istanbul',
@@ -23,7 +24,7 @@ export default function Header(p: Props) {
     <header className="glass obsHead">
       <div className="obsRow obsRow1">
         <div className="brand">
-          <img className="brandMark" src="/logo.png" alt="" />
+          <img className="brandMark" src={logoUrl} alt="" />
           <div className="logo">EAGLE EYE</div>
         </div>
         <input
