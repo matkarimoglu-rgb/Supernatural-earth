@@ -1,0 +1,7 @@
+.srcrow {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 6px 0; font-size: 13px;
+}
+.srcrow span { flex: 1 1 auto; min-width: 0; }
+.srcrow small { font-size: 11px; }
+.sdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
