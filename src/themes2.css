@@ -1,0 +1,63 @@
+/* Бэтпещера: угловатые панели, золотой сигнал, почти чёрный фон */
+:root { --bat: #ffc83d; }
+body.theme-batcave { --accent: #ffc83d; --glow: rgba(255, 200, 61, 0.4); color: #f4efe0; background: #060607; }
+body.theme-batcave .glass {
+  background: linear-gradient(160deg, rgba(16, 16, 19, 0.94), rgba(4, 4, 6, 0.96)) !important;
+  border: 1px solid rgba(255, 200, 61, 0.35) !important;
+  border-top-color: rgba(255, 200, 61, 0.7) !important;
+  border-radius: 4px !important;
+  box-shadow: inset 0 0 22px rgba(255, 200, 61, 0.05), 0 0 16px rgba(0, 0, 0, 0.6) !important;
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+}
+body.theme-batcave .logo { color: #ffc83d; letter-spacing: 0.34em; text-shadow: 0 0 12px rgba(255, 200, 61, 0.5); }
+body.theme-batcave h2 { color: #ffc83d !important; letter-spacing: 0.2em; }
+body.theme-batcave .dim { color: #a79f8a !important; }
+body.theme-batcave .chip, body.theme-batcave .glow, body.theme-batcave .btn {
+  border-radius: 2px !important; text-transform: uppercase; letter-spacing: 0.1em;
+  border-color: rgba(255, 200, 61, 0.45) !important; color: #ffd86b !important;
+  background: rgba(20, 18, 10, 0.9) !important;
+}
+body.theme-batcave .chip.on, body.theme-batcave .glow.on { box-shadow: 0 0 14px rgba(255, 200, 61, 0.5); color: #fff3c4 !important; }
+body.theme-batcave .nav { color: #d8cfb5 !important; border-radius: 2px; }
+body.theme-batcave .nav.on { color: #ffc83d !important; box-shadow: inset 3px 0 0 #ffc83d; background: rgba(255, 200, 61, 0.08); }
+body.theme-batcave .search, body.theme-batcave .input, body.theme-batcave select.search {
+  border-radius: 2px !important; border-color: rgba(255, 200, 61, 0.35) !important; background: rgba(0, 0, 0, 0.5) !important;
+}
+body.theme-batcave .pill, body.theme-batcave .hstat {
+  border-radius: 2px !important; border-color: rgba(255, 200, 61, 0.5) !important; background: rgba(12, 11, 6, 0.7) !important;
+}
+body.theme-batcave .colHead { border-radius: 2px !important; color: #ffc83d; }
+body.theme-batcave .obs-tip { border-radius: 2px; background: rgba(8, 8, 10, 0.95); border-color: rgba(255, 200, 61, 0.5); }
+body.theme-batcave .histRange { accent-color: #ffc83d; }
+
+/* S.H.I.E.L.D.: голубое голограммное стекло, сетка, мягкие скругления */
+body.theme-shield { --accent: #4fe3ff; --glow: rgba(79, 227, 255, 0.45); color: #e4f6ff; background: #020811; }
+body.theme-shield::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0.35;
+  background-image:
+    linear-gradient(rgba(79, 227, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79, 227, 255, 0.08) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+body.theme-shield .glass {
+  background: linear-gradient(135deg, rgba(10, 40, 62, 0.72), rgba(4, 18, 32, 0.8)) !important;
+  border: 1px solid rgba(79, 227, 255, 0.35) !important;
+  border-radius: 18px !important;
+  box-shadow: inset 0 0 22px rgba(79, 227, 255, 0.08), 0 0 18px rgba(79, 227, 255, 0.15) !important;
+}
+body.theme-shield .logo { color: #4fe3ff; letter-spacing: 0.34em; text-shadow: 0 0 12px rgba(79, 227, 255, 0.7); }
+body.theme-shield h2 { color: #4fe3ff !important; letter-spacing: 0.18em; }
+body.theme-shield .dim { color: #8fb9c9 !important; }
+body.theme-shield .chip, body.theme-shield .glow, body.theme-shield .btn {
+  border-radius: 12px !important; border-color: rgba(79, 227, 255, 0.5) !important;
+  color: #9ff0ff !important; background: rgba(8, 36, 56, 0.6) !important;
+}
+body.theme-shield .chip.on, body.theme-shield .glow.on { box-shadow: 0 0 16px rgba(79, 227, 255, 0.6); color: #ffffff !important; }
+body.theme-shield .nav.on { color: #4fe3ff !important; background: linear-gradient(90deg, rgba(79, 227, 255, 0.22), rgba(79, 227, 255, 0.04)); box-shadow: inset 3px 0 0 #4fe3ff; }
+body.theme-shield .search, body.theme-shield .input, body.theme-shield select.search {
+  border-color: rgba(79, 227, 255, 0.4) !important; background: rgba(2, 12, 22, 0.6) !important;
+}
+body.theme-shield .pill, body.theme-shield .hstat { border-color: rgba(79, 227, 255, 0.55) !important; background: rgba(6, 30, 46, 0.6) !important; }
+body.theme-shield .colHead { color: #4fe3ff; }
+body.theme-shield .obs-tip { background: rgba(4, 20, 34, 0.94); border-color: rgba(79, 227, 255, 0.5); }
+body.theme-shield .histRange { accent-color: #4fe3ff; }
