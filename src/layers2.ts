@@ -70,6 +70,8 @@ const PALETTES: Record<string, Pal> = {
   hud: { bg: '#06121c', land: '#0c2233', water: '#031018', line: 'rgba(120,220,255,0.5)', sky: '#0a2536', horizon: '#1d5e7a', fog: '#0b2a3d' },
   atlas: { bg: '#17181a', land: '#2b2d30', water: '#0d0e10', line: 'rgba(255,255,255,0.7)', sky: '#0b0c0d', horizon: '#2b2e33', fog: '#15171a' },
   spy: { bg: '#030506', land: '#081014', water: '#02060a', line: 'rgba(0,255,210,0.28)', sky: '#02080a', horizon: '#0b3a36', fog: '#03100f' },
+  batcave: { bg: '#060607', land: '#111114', water: '#060709', line: 'rgba(255,200,61,0.35)', sky: '#0a0a0c', horizon: '#2a2208', fog: '#0c0c0e' },
+  shield: { bg: '#020811', land: '#0a1a2e', water: '#02060e', line: 'rgba(79,227,255,0.35)', sky: '#03111f', horizon: '#0d4a66', fog: '#041423' },
 }
 
 const SKY_BASE: any = {
