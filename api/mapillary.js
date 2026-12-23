@@ -1,38 +1,52 @@
 export default async function handler(req, res) {
   const token = process.env.MAPILLARY_TOKEN
-  if (!token) return res.status(503).json({ error: 'не задан ключ MAPILLARY_TOKEN в Vercel' })
-
-  const w = Number(req.query.w), s = Number(req.query.s)
-  const e = Number(req.query.e), n = Number(req.query.n)
-  if (![w, s, e, n].every(Number.isFinite) || w >= e || s >= n || e - w > 1 || n - s > 1) {
-    return res.status(400).json({ error: 'bad bbox' })
+  if (!token) {
+    res.status(500).json({ error: 'MAPILLARY_TOKEN не задан в Vercel' })
+    return
   }
 
-  const u = new URL('https://graph.mapillary.com/images')
-  u.search = new URLSearchParams({
-    access_token: token,
-    bbox: [w, s, e, n].join(','),
-    fields: 'id,geometry,captured_at,compass_angle,creator',
-    limit: '500',
-  }).toString()
+  const { bbox, pano } = req.query
+  if (!bbox) {
+    res.status(400).json({ error: 'нужен параметр bbox' })
+    return
+  }
+
+  const [w, s, e, n] = String(bbox).split(',').map(Number)
+  const area = Math.abs(e - w) * Math.abs(n - s)
+  if (!(area > 0) || area > 0.25) {
+    res.status(400).json({ error: 'область слишком большая, приблизьте карту' })
+    return
+  }
+
+  const fields = 'id,captured_at,computed_compass_angle,creator_username,is_pano,geometry'
+  const panoFilter = pano === '1' ? '&is_pano=true' : ''
+  const url =
+    `https://graph.mapillary.com/images?access_token=${encodeURIComponent(token)}` +
+    `&bbox=${w},${s},${e},${n}&fields=${fields}&limit=200${panoFilter}`
 
   try {
-    const r = await fetch(u.href)
+    const r = await fetch(url)
+    if (!r.ok) {
+      res.status(r.status).json({ error: 'Mapillary HTTP ' + r.status })
+      return
+    }
     const j = await r.json()
-    if (!r.ok) return res.status(r.status).json({ error: j?.error?.message || 'HTTP ' + r.status })
-    const features = (j.data || []).map((d) => ({
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: d.geometry.coordinates },
-      properties: {
-        id: d.id,
-        captured: d.captured_at,
-        track: d.compass_angle,
-        creator: d.creator?.username || 'н/д',
-      },
-    }))
-    res.setHeader('Cache-Control', 's-maxage=60')
-    res.status(200).json({ features })
+    const features = (j.data || [])
+      .filter((x) => x.geometry?.coordinates)
+      .map((x) => ({
+        type: 'Feature',
+        geometry: x.geometry,
+        properties: {
+          id: x.id,
+          captured: x.captured_at,
+          track: x.computed_compass_angle,
+          creator: x.creator_username,
+          pano: !!x.is_pano,
+        },
+      }))
+    res.setHeader('Cache-Control', 's-maxage=300')
+    res.status(200).json({ type: 'FeatureCollection', features })
   } catch (err) {
-    res.status(502).json({ error: String(err.message || err) })
+    res.status(502).json({ error: 'Mapillary недоступен: ' + err.message })
   }
 }
