@@ -48,9 +48,52 @@ const QUAKE_KINDS = [{ k: 'quakes', t: 'EQ' }, { k: 'tsunami', t: 'TSUNAMI' }]
 const EONET_KINDS: { k: string; t: string; cats: string[] }[] = [
   { k: 'Wildfires', t: 'FIRES', cats: ['Wildfires'] },
   { k: 'Volcanoes', t: 'VOLC', cats: ['Volcanoes'] },
-  { k: 'Floods',
+  { k: 'Floods', t: 'FLOODS', cats: ['Floods'] },
+  { k: 'Severe Storms', t: 'STORMS', cats: ['Severe Storms'] },
+  { k: 'Ice', t: 'ICE', cats: ['Sea and Lake Ice', 'Snow'] },
+  { k: 'Dust and Haze', t: 'DUST', cats: ['Dust and Haze'] },
+  { k: 'Landslides', t: 'LAND', cats: ['Landslides'] },
+  { k: 'Drought', t: 'DROUGHT', cats: ['Drought'] },
+  { k: 'Temperature Extremes', t: 'TEMP', cats: ['Temperature Extremes'] },
+]
+const ALL_KINDS = [...QUAKE_KINDS, ...EONET_KINDS].map((x) => x.k)
 
-    export default function App() {
+function initKinds(): Record<string, boolean> {
+  return Object.fromEntries(ALL_KINDS.map((k) => [k, true])) as Record<string, boolean>
+}
+
+function evCatsOf(k: Record<string, boolean>): string[] | null {
+  if (EONET_KINDS.every((x) => k[x.k])) return null
+  return EONET_KINDS.filter((x) => k[x.k]).flatMap((x) => x.cats)
+}
+
+const LAYER_CHIPS = [
+  { id: 'quakes', key: 'EQ' },
+  { id: 'planes', key: 'PLANES' },
+  { id: 'ships', key: 'SHIPS' },
+  { id: 'trains', key: 'TRAINS' },
+  { id: 'sats', key: 'SATS' },
+]
+
+const SECTION_LAYERS: Record<string, string[]> = {
+  'COMMAND CENTER': ['quakes', 'events', 'planes', 'ships', 'trains'],
+  'AIR TRAFFIC': ['planes'],
+  'MARITIME': ['ships'],
+  'LAND TRANSPORT': ['trains'],
+  'STREET CAMS': [],
+  'TIME MACHINE': [],
+  'NAVIGATOR': [],
+  'NATURAL EVENTS': ['quakes', 'events'],
+  'WEATHER': ['quakes', 'events'],
+  'WORLD EVENTS': [],
+}
+
+function clock(d: Date, tz: string): string {
+  try { return d.toLocaleTimeString('en-GB', { timeZone: tz, hour12: false }) }
+  catch { return d.toISOString().slice(11, 19) }
+}
+
+export default function App() {
   const lang = useLang()
   const [active, setActive] = usePersist<string>('active', 'COMMAND CENTER')
   const [now, setNow] = useState(new Date())
@@ -59,7 +102,6 @@ const EONET_KINDS: { k: string; t: string; cats: string[] }[] = [
   const [vis, setVis] = usePersist<Record<string, boolean>>('vis', {
     quakes: true, events: true, planes: true, ships: true, trains: true, sats: false,
   })
-      
   const [kinds, setKinds] = usePersist<Record<string, boolean>>('kinds', initKinds())
   const [natOpen, setNatOpen] = useState(false)
   const [period, setPeriod] = usePersist<number>('period', 1)
@@ -204,7 +246,7 @@ const EONET_KINDS: { k: string; t: string; cats: string[] }[] = [
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-        const infoBody = (
+  const infoBody = (
     <div className="glass info">
       {active === 'COMMAND CENTER' && <CommandPanel place={place} data={loader.data} />}
       {active === 'AIR TRAFFIC' && <AirPanel planes={planes} onPick={(f) => pickFeature('planes', f)} />}
