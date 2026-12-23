@@ -10,6 +10,8 @@ import { tx } from './lang'
 
 const GLASS_RIM = true
 
+type PickState = { from: [number, number] | null; to: [number, number] | null }
+
 type Props = {
   globe: boolean
   data: Record<string, FC>
@@ -20,6 +22,8 @@ type Props = {
   target: { lng: number; lat: number; zoom: number; n: number } | null
   route: [number, number][] | null
   ends: [[number, number], [number, number]] | null
+  navMode: boolean
+  pick: PickState
   evCats: string[] | null
   quakeMode: 'all' | 'tsunami'
   lang: 'ru' | 'en'
@@ -198,24 +202,32 @@ export default function MapView(props: Props) {
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markerRef = useRef<maplibregl.Marker | null>(null)
   const endMarkers = useRef<maplibregl.Marker[]>([])
+  const pickMarkers = useRef<maplibregl.Marker[]>([])
   const readyRef = useRef(false)
   const frame = useRef<Record<string, FC | undefined>>({})
   const p = useRef(props)
   p.current = props
 
+  // Режим навигатора разрешает наклон карты (3D), обычный режим — плоский вид
   const applyMode = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
     const g = p.current.globe
+    const nav = p.current.navMode
     try { map.setProjection({ type: g ? 'globe' : 'mercator' }) } catch {}
-    map.setMaxPitch(0)
-    map.dragRotate.disable()
-    map.touchPitch.disable()
+    map.setMaxPitch(nav ? 60 : 0)
+    if (nav) {
+      map.dragRotate.enable()
+      map.touchPitch.enable()
+    } else {
+      map.dragRotate.disable()
+      map.touchPitch.disable()
+    }
     map.dragPan.enable()
     map.touchZoomRotate.enable()
     map.touchZoomRotate.disableRotation()
     map.scrollZoom.enable()
-    if (!g && (map.getPitch() || map.getBearing())) map.easeTo({ pitch: 0, bearing: 0, duration: 400 })
+    if (!nav && (map.getPitch() || map.getBearing())) map.easeTo({ pitch: 0, bearing: 0, duration: 400 })
     updateHud()
   }
 
@@ -267,7 +279,6 @@ export default function MapView(props: Props) {
     setModernDim(map, on)
   }
 
-  // Маршрут: линия и две точки A и B
   const applyRoute = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
@@ -292,6 +303,25 @@ export default function MapView(props: Props) {
     }
   }
 
+  // Точки, выбранные кликом: показываем A и B до построения маршрута
+  const applyPick = () => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    for (const m of pickMarkers.current) m.remove()
+    pickMarkers.current = []
+    const pk = p.current.pick
+    if (!pk || p.current.ends) return
+    const add = (c: [number, number] | null, label: string) => {
+      if (!c) return
+      const el = document.createElement('div')
+      el.className = 'routeEnd'
+      el.textContent = label
+      pickMarkers.current.push(new maplibregl.Marker({ element: el }).setLngLat(c).addTo(map))
+    }
+    add(pk.from, 'A')
+    add(pk.to, 'B')
+  }
+
   const sendBounds = (map: maplibregl.Map) => {
     const b = map.getBounds()
     p.current.onBounds({ lamin: b.getSouth(), lamax: b.getNorth(), lomin: b.getWest(), lomax: b.getEast() })
@@ -309,7 +339,7 @@ export default function MapView(props: Props) {
       maxPitch: 0,
     })
     mapRef.current = map
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false, visualizePitch: false }), 'bottom-right')
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false, visualizePitch: true }), 'bottom-right')
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 140, unit: 'metric' }), 'bottom-left')
 
     const el = box.current!
@@ -370,7 +400,6 @@ export default function MapView(props: Props) {
         },
       })
 
-      // Маршрут навигатора: линия под точками объектов
       map.addSource('route', { type: 'geojson', data: EMPTY_LINE })
       map.addLayer({
         id: 'route-casing', type: 'line', source: 'route',
@@ -431,7 +460,8 @@ export default function MapView(props: Props) {
       applyHist()
       applyHistMode()
       applyRoute()
-      applyTheme(map, localStorage.getItem('obsidian.theme') || 'glass')
+      applyPick()
+      applyTheme(map, localStorage.getItem('obsidian.theme') || 'spy')
       sendBounds(map)
     })
 
@@ -478,7 +508,9 @@ export default function MapView(props: Props) {
       readyRef.current = false
       markerRef.current = null
       for (const m of endMarkers.current) m.remove()
+      for (const m of pickMarkers.current) m.remove()
       endMarkers.current = []
+      pickMarkers.current = []
       map.remove()
       tip.remove()
     }
@@ -493,12 +525,13 @@ export default function MapView(props: Props) {
   useEffect(() => { applyFilters() }, [JSON.stringify(props.evCats), props.quakeMode])
   useEffect(() => { applyHist() }, [props.hist])
   useEffect(() => { applyHistMode() }, [props.histMode])
-  useEffect(() => { applyRoute() }, [JSON.stringify(props.route), JSON.stringify(props.ends)])
+  useEffect(() => { applyRoute(); applyPick() }, [JSON.stringify(props.route), JSON.stringify(props.ends)])
+  useEffect(() => { applyPick() }, [JSON.stringify(props.pick)])
   useEffect(() => {
     const map = mapRef.current
     if (map && readyRef.current) setLabels(map, props.lang)
   }, [props.lang])
-  useEffect(() => { applyMode() }, [props.globe])
+  useEffect(() => { applyMode() }, [props.globe, props.navMode])
 
   useEffect(() => {
     const map = mapRef.current
@@ -520,7 +553,12 @@ export default function MapView(props: Props) {
 
   useEffect(() => {
     if (props.target && mapRef.current) {
-      mapRef.current.flyTo({ center: [props.target.lng, props.target.lat], zoom: props.target.zoom, duration: 1800 })
+      mapRef.current.flyTo({
+        center: [props.target.lng, props.target.lat],
+        zoom: props.target.zoom,
+        pitch: p.current.navMode ? 55 : 0,
+        duration: 1800,
+      })
     }
   }, [props.target])
 
