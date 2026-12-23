@@ -35,4 +35,17 @@ const NAV = [
   'COMMAND CENTER', 'AIR TRAFFIC', 'MARITIME', 'LAND TRANSPORT', 'WEATHER', 'STREET CAMS',
   'NATURAL EVENTS', 'WORLD EVENTS', 'TIME MACHINE', 'NAVIGATOR', 'DOSSIER', 'PEOPLE SEARCH', 'DATA VAULT', 'SETTINGS',
 ]
-const navLabel = (id: string) => (id === 'PEOPLE
+
+function navLabel(id: string): string {
+  if (id === 'PEOPLE SEARCH') return tx('ПОИСК ЛЮДЕЙ', 'PEOPLE SEARCH')
+  return t(id)
+}
+
+const SOON = ['DATA VAULT']
+const PERIOD_IDS = ['quakes', 'events']
+
+const QUAKE_KINDS = [{ k: 'quakes', t: 'EQ' }, { k: 'tsunami', t: 'TSUNAMI' }]
+const EONET_KINDS: { k: string; t: string; cats: string[] }[] = [
+  { k: 'Wildfires', t: 'FIRES', cats: ['Wildfires'] },
+  { k: 'Volcanoes', t: 'VOLC', cats: ['Volcanoes'] },
+  { k: 'Floods',
