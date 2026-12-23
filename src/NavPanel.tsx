@@ -4,17 +4,20 @@ import { Bounds } from './sources'
 import { tx } from './lang'
 import { useLang } from './i18n'
 
+export type Mode = 'car' | 'foot' | 'bike'
+export type RouteOpt = { line: [number, number][]; km: number; sec: number; steps: any[] }
+type Pt = { lat: number; lng: number; label: string }
+type Sug = { label: string; lat: number; lng: number }
+type PickState = { from: [number, number] | null; to: [number, number] | null }
+
 type Props = {
   place: Place | null
   getBounds: () => Bounds | null
   onFly: (lng: number, lat: number) => void
   onRoute: (routes: RouteOpt[] | null, ends: [[number, number], [number, number]] | null, active: number) => void
+  pick: PickState
+  onClearPick: () => void
 }
-
-export type Mode = 'car' | 'foot' | 'bike'
-export type RouteOpt = { line: [number, number][]; km: number; sec: number; steps: any[] }
-type Pt = { lat: number; lng: number; label: string }
-type Sug = { label: string; lat: number; lng: number }
 
 const OSRM: Record<Mode, string> = {
   car: 'https://router.project-osrm.org/route/v1/driving/',
@@ -42,6 +45,16 @@ async function suggest(q: string): Promise<Sug[]> {
   if (!r.ok) return []
   const j = await r.json()
   return j.map((x: any) => ({ label: x.display_name, lat: +x.lat, lng: +x.lon }))
+}
+
+async function reverse(lng: number, lat: number): Promise<string> {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=ru&lat=${lat}&lon=${lng}`)
+    const j = await r.json()
+    return j.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`
+  } catch {
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`
+  }
 }
 
 async function geocode(q: string): Promise<Pt> {
@@ -129,7 +142,7 @@ function Suggest({ value, onChange, onPick, placeholder }: {
   )
 }
 
-export default function NavPanel({ place, getBounds, onFly, onRoute }: Props) {
+export default function NavPanel({ place, getBounds, onFly, onRoute, pick, onClearPick }: Props) {
   useLang()
   const [from, setFrom] = useState(place?.short || '')
   const [to, setTo] = useState('')
@@ -144,29 +157,17 @@ export default function NavPanel({ place, getBounds, onFly, onRoute }: Props) {
   useEffect(() => {
     if (!routes.length) { onRoute(null, null, 0); return }
     onRoute(routes, fromPt && toPt ? [[fromPt.lng, fromPt.lat], [toPt.lng, toPt.lat]] : null, active)
-  }, [routes, active])
+  }, [routes, active, fromPt, toPt])
 
-  async function build() {
-    if (!from.trim() || !to.trim()) {
-      setMsg(tx('Введите начальную и конечную точку.', 'Enter the start and the destination.'))
-      return
-    }
+  async function run(a: Pt, b: Pt, m: Mode) {
     setBusy(true)
     setMsg(tx('Строим маршрут...', 'Building route...'))
     setRoutes([])
     try {
-      const a = fromPt ?? (await geocode(from))
-      const b = toPt ?? (await geocode(to))
-      setFromPt(a)
-      setToPt(b)
-      const list = await routeFor(mode, a, b)
+      const list = await routeFor(m, a, b)
       setRoutes(list)
       setActive(0)
-      setMsg(
-        mode === 'car'
-          ? tx('Время без учёта пробок. Пробки в реальном времени недоступны.', 'Time excludes traffic jams. Live traffic is not available.')
-          : ''
-      )
+      setMsg(m === 'car' ? tx('Время без учёта пробок. Пробки в реальном времени недоступны.', 'Time excludes traffic jams. Live traffic is not available.') : '')
       onFly((a.lng + b.lng) / 2, (a.lat + b.lat) / 2)
     } catch (e: any) {
       setMsg(tx('Ошибка маршрута: ', 'Route error: ') + e.message)
@@ -175,11 +176,52 @@ export default function NavPanel({ place, getBounds, onFly, onRoute }: Props) {
     }
   }
 
+  // Точки, выбранные кликом по карте: подставляем адреса и строим маршрут
+  useEffect(() => {
+    const f = pick.from
+    const g = pick.to
+    if (!f && !g) return
+    let stop = false
+    ;(async () => {
+      const a = f ? { lat: f[1], lng: f[0], label: await reverse(f[0], f[1]) } : null
+      const b = g ? { lat: g[1], lng: g[0], label: await reverse(g[0], g[1]) } : null
+      if (stop) return
+      if (a) { setFrom(a.label); setFromPt(a) } else { setFrom(''); setFromPt(null) }
+      if (b) { setTo(b.label); setToPt(b) } else { setTo(''); setToPt(null); setRoutes([]) }
+      if (a && b) await run(a, b, mode)
+    })()
+    return () => { stop = true }
+  }, [pick.from?.[0], pick.from?.[1], pick.to?.[0], pick.to?.[1]])
+
+  async function build() {
+    if (!from.trim() || !to.trim()) {
+      setMsg(tx('Введите начальную и конечную точку или выберите их кликом по карте.', 'Enter the start and the destination, or pick them on the map.'))
+      return
+    }
+    try {
+      const a = fromPt ?? (await geocode(from))
+      const b = toPt ?? (await geocode(to))
+      setFromPt(a)
+      setToPt(b)
+      await run(a, b, mode)
+    } catch (e: any) {
+      setMsg(tx('Ошибка маршрута: ', 'Route error: ') + e.message)
+    }
+  }
+
+  function changeMode(m: Mode) {
+    setMode(m)
+    if (fromPt && toPt) run(fromPt, toPt, m)
+  }
+
   function clearAll() {
     setRoutes([])
     setFromPt(null)
     setToPt(null)
+    setFrom('')
+    setTo('')
     setMsg('')
+    onClearPick()
     onRoute(null, null, 0)
   }
 
@@ -188,6 +230,12 @@ export default function NavPanel({ place, getBounds, onFly, onRoute }: Props) {
   return (
     <>
       <h2>{tx('НАВИГАТОР', 'NAVIGATOR')}</h2>
+      <p className="dim">
+        {tx(
+          'Первый клик по карте — откуда, второй — куда. Или введите адреса в поля.',
+          'First map click sets the start, second sets the destination. Or type addresses.'
+        )}
+      </p>
 
       <div className="modeRow">
         {([
@@ -195,7 +243,7 @@ export default function NavPanel({ place, getBounds, onFly, onRoute }: Props) {
           ['foot', tx('Пешком', 'Walk')],
           ['bike', tx('Велосипед', 'Bike')],
         ] as [Mode, string][]).map(([m, label]) => (
-          <button key={m} className={'chip' + (mode === m ? ' on' : '')} onClick={() => setMode(m)}>
+          <button key={m} className={'chip' + (mode === m ? ' on' : '')} onClick={() => changeMode(m)}>
             {label}
           </button>
         ))}
