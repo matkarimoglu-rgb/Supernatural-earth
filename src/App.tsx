@@ -111,6 +111,7 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [searchMsg, setSearchMsg] = useState('')
   const [target, setTarget] = useState<any>(null)
+  const [pick, setPick] = useState<{ from: [number, number] | null; to: [number, number] | null }>({ from: null, to: null })
   const [route, setRoute] = useState<[number, number][] | null>(null)
   const [ends, setEnds] = useState<[[number, number], [number, number]] | null>(null)
   const [hist, setHist] = useState<FC | null>(null)
