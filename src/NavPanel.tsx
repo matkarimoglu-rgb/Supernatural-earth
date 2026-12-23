@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Place } from './lib'
 import { Bounds } from './sources'
 import { tx } from './lang'
@@ -8,74 +8,68 @@ type Props = {
   place: Place | null
   getBounds: () => Bounds | null
   onFly: (lng: number, lat: number) => void
-  onRoute: (line: [number, number][] | null, ends: [[number, number], [number, number]] | null) => void
+  onRoute: (routes: RouteOpt[] | null, ends: [[number, number], [number, number]] | null, active: number) => void
 }
+
+export type Mode = 'car' | 'foot' | 'bike'
+export type RouteOpt = { line: [number, number][]; km: number; sec: number; steps: any[] }
 type Pt = { lat: number; lng: number; label: string }
-type Obj = { lat: number; lng: number; kind: 'camera' | 'signal' }
+type Sug = { label: string; lat: number; lng: number }
+
+const OSRM: Record<Mode, string> = {
+  car: 'https://router.project-osrm.org/route/v1/driving/',
+  foot: 'https://routing.openstreetmap.de/routed-foot/route/v1/driving/',
+  bike: 'https://routing.openstreetmap.de/routed-bike/route/v1/driving/',
+}
 
 const MANEUVER: Record<string, string> = {
-  turn: 'поворот', depart: 'начало пути', arrive: 'прибытие', continue: 'прямо',
-  roundabout: 'круговое движение', merge: 'слияние', fork: 'развилка', 'end of road': 'конец дороги',
-  'new name': 'дорога', 'on ramp': 'съезд на трассу', 'off ramp': 'съезд с трассы',
+  turn: 'Поворот', depart: 'Начало пути', arrive: 'Прибытие', continue: 'Прямо',
+  roundabout: 'Круговое движение', merge: 'Слияние', fork: 'Развилка', 'end of road': 'Конец дороги',
+  'new name': 'Дорога', 'on ramp': 'Съезд на трассу', 'off ramp': 'Съезд с трассы',
 }
 const MODIFIER: Record<string, string> = {
   left: 'налево', right: 'направо', 'slight left': 'немного налево', 'slight right': 'немного направо',
   'sharp left': 'резко налево', 'sharp right': 'резко направо', straight: 'прямо', uturn: 'разворот',
 }
+const ICON: Record<string, string> = {
+  'turn left': '↰', 'turn right': '↱', 'slight left': '↖', 'slight right': '↗', 'sharp left': '↲',
+  'sharp right': '↳', straight: '↑', uturn: '⤾', arrive: '⚑', depart: '●',
+}
+
+async function suggest(q: string): Promise<Sug[]> {
+  if (q.trim().length < 3) return []
+  const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=ru&q=' + encodeURIComponent(q))
+  if (!r.ok) return []
+  const j = await r.json()
+  return j.map((x: any) => ({ label: x.display_name, lat: +x.lat, lng: +x.lon }))
+}
 
 async function geocode(q: string): Promise<Pt> {
   const coord = q.match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/)
   if (coord) return { lat: +coord[1], lng: +coord[2], label: q }
-  const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=ru&q=' + encodeURIComponent(q))
-  if (!r.ok) throw new Error(tx('сервис поиска мест недоступен', 'place search unavailable'))
-  const j = await r.json()
-  if (!j.length) throw new Error(tx('место не найдено: ', 'place not found: ') + q)
-  return { lat: +j[0].lat, lng: +j[0].lon, label: j[0].display_name }
+  const s = await suggest(q)
+  if (!s.length) throw new Error(tx('место не найдено: ', 'place not found: ') + q)
+  return { lat: s[0].lat, lng: s[0].lng, label: s[0].label }
 }
 
-async function route(a: Pt, b: Pt) {
-  const u = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&steps=true`
+async function routeFor(mode: Mode, a: Pt, b: Pt): Promise<RouteOpt[]> {
+  const u = `${OSRM[mode]}${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&steps=true&alternatives=true`
   const r = await fetch(u)
   if (!r.ok) throw new Error(tx('сервис маршрутов недоступен', 'routing service unavailable'))
   const j = await r.json()
   if (j.code !== 'Ok') {
     throw new Error(
       j.code === 'NoRoute'
-        ? tx('маршрут по дорогам не найден (точки на разных островах или без дорог)', 'no road route found (points on different islands or no roads)')
+        ? tx('маршрут не найден (точки на разных островах или нет дорог для этого вида транспорта)', 'no route found (points on different islands or no roads for this mode)')
         : j.message || j.code
     )
   }
-  const rt = j.routes[0]
-  return {
+  return j.routes.slice(0, 3).map((rt: any) => ({
+    line: rt.geometry.coordinates as [number, number][],
     km: rt.distance / 1000,
     sec: rt.duration,
-    steps: (rt.legs[0].steps as any[]).slice(0, 40),
-    line: rt.geometry.coordinates as [number, number][],
-  }
-}
-
-async function objects(b: Bounds): Promise<Obj[]> {
-  const span = (b.lamax - b.lamin) * (b.lomax - b.lomin)
-  if (span > 0.5) throw new Error(tx('приблизьте карту: область слишком большая', 'zoom in: the area is too large'))
-  const box = `${b.lamin},${b.lomin},${b.lamax},${b.lomax}`
-  const q = `[out:json][timeout:25];(node["highway"="traffic_signals"](${box});node["highway"="speed_camera"](${box}););out 300;`
-  const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) })
-  if (!r.ok) throw new Error(tx('сервис объектов недоступен, HTTP ', 'objects service unavailable, HTTP ') + r.status)
-  const j = await r.json()
-  return j.elements.map((e: any) => ({
-    lat: e.lat,
-    lng: e.lon,
-    kind: e.tags?.highway === 'speed_camera' ? 'camera' : 'signal',
+    steps: (rt.legs[0].steps as any[]).slice(0, 60),
   }))
-}
-
-function stepText(s: any): string {
-  const m = s.maneuver || {}
-  const act = MANEUVER[m.type] || m.type || ''
-  const dir = MODIFIER[m.modifier] || ''
-  const name = s.name ? ' · ' + s.name : ''
-  const dist = s.distance >= 1000 ? (s.distance / 1000).toFixed(1) + ' км' : Math.round(s.distance) + ' м'
-  return `${act} ${dir}${name} — ${dist}`.replace(/\s+/g, ' ').trim()
 }
 
 const fmtTime = (sec: number) => {
@@ -84,14 +78,73 @@ const fmtTime = (sec: number) => {
   return h ? `${h} ч ${m} мин` : `${m} мин`
 }
 
+function stepIcon(s: any): string {
+  const m = s.maneuver || {}
+  const key = m.type === 'turn' ? `turn ${m.modifier}` : m.modifier ? m.modifier : m.type
+  return ICON[key] || ICON[m.type] || '•'
+}
+
+function stepText(s: any): string {
+  const m = s.maneuver || {}
+  const act = MANEUVER[m.type] || m.type || ''
+  const dir = MODIFIER[m.modifier] || ''
+  const name = s.name ? ' · ' + s.name : ''
+  const dist = s.distance >= 1000 ? (s.distance / 1000).toFixed(1) + ' км' : Math.round(s.distance) + ' м'
+  return `${act} ${dir}${name}`.replace(/\s+/g, ' ').trim() + ` — ${dist}`
+}
+
+function Suggest({ value, onChange, onPick, placeholder }: {
+  value: string
+  onChange: (v: string) => void
+  onPick: (s: Sug) => void
+  placeholder: string
+}) {
+  const [list, setList] = useState<Sug[]>([])
+  const timer = useRef<any>(null)
+  return (
+    <div className="navField">
+      <input
+        className="input"
+        style={{ textTransform: 'none' }}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => {
+          const v = e.target.value
+          onChange(v)
+          clearTimeout(timer.current)
+          timer.current = setTimeout(async () => setList(await suggest(v)), 350)
+        }}
+        onBlur={() => setTimeout(() => setList([]), 200)}
+      />
+      {list.length > 0 && (
+        <div className="navSug">
+          {list.map((s, i) => (
+            <button key={i} type="button" className="navSugItem" onMouseDown={() => { onPick(s); setList([]) }}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function NavPanel({ place, getBounds, onFly, onRoute }: Props) {
   useLang()
   const [from, setFrom] = useState(place?.short || '')
   const [to, setTo] = useState('')
+  const [fromPt, setFromPt] = useState<Pt | null>(null)
+  const [toPt, setToPt] = useState<Pt | null>(null)
+  const [mode, setMode] = useState<Mode>('car')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
-  const [res, setRes] = useState<{ km: number; sec: number; steps: any[] } | null>(null)
-  const [objs, setObjs] = useState<Obj[]>([])
+  const [routes, setRoutes] = useState<RouteOpt[]>([])
+  const [active, setActive] = useState(0)
+
+  useEffect(() => {
+    if (!routes.length) { onRoute(null, null, 0); return }
+    onRoute(routes, fromPt && toPt ? [[fromPt.lng, fromPt.lat], [toPt.lng, toPt.lat]] : null, active)
+  }, [routes, active])
 
   async function build() {
     if (!from.trim() || !to.trim()) {
@@ -99,116 +152,101 @@ export default function NavPanel({ place, getBounds, onFly, onRoute }: Props) {
       return
     }
     setBusy(true)
-    setMsg(tx('Построение маршрута...', 'Building route...'))
-    setRes(null)
+    setMsg(tx('Строим маршрут...', 'Building route...'))
+    setRoutes([])
     try {
-      const [a, b] = await Promise.all([geocode(from), geocode(to)])
-      const r = await route(a, b)
-      setRes({ km: r.km, sec: r.sec, steps: r.steps })
-      onRoute(r.line, [[a.lng, a.lat], [b.lng, b.lat]])
-      setMsg(tx('Маршрут построен. Время ориентировочное, без учёта пробок.', 'Route built. Time is approximate, traffic not included.'))
+      const a = fromPt ?? (await geocode(from))
+      const b = toPt ?? (await geocode(to))
+      setFromPt(a)
+      setToPt(b)
+      const list = await routeFor(mode, a, b)
+      setRoutes(list)
+      setActive(0)
+      setMsg(
+        mode === 'car'
+          ? tx('Время без учёта пробок. Пробки в реальном времени недоступны.', 'Time excludes traffic jams. Live traffic is not available.')
+          : ''
+      )
       onFly((a.lng + b.lng) / 2, (a.lat + b.lat) / 2)
     } catch (e: any) {
-      onRoute(null, null)
       setMsg(tx('Ошибка маршрута: ', 'Route error: ') + e.message)
     } finally {
       setBusy(false)
     }
   }
 
-  function clearRoute() {
-    setRes(null)
-    onRoute(null, null)
+  function clearAll() {
+    setRoutes([])
+    setFromPt(null)
+    setToPt(null)
     setMsg('')
+    onRoute(null, null, 0)
   }
 
-  async function loadObjects() {
-    const b = getBounds()
-    if (!b) {
-      setMsg(tx('Карта ещё не готова, попробуйте через секунду.', 'Map is not ready yet, try again in a second.'))
-      return
-    }
-    setBusy(true)
-    setMsg(tx('Загрузка объектов на дорогах...', 'Loading road objects...'))
-    try {
-      const o = await objects(b)
-      setObjs(o)
-      setMsg(
-        o.length
-          ? tx('Найдено объектов: ', 'Objects found: ') + o.length
-          : tx('В этой области светофоров и камер в данных OpenStreetMap нет. Попробуйте приблизить другой город.', 'No signals or cameras in OpenStreetMap for this area. Try zooming into another city.')
-      )
-    } catch (e: any) {
-      setMsg(tx('Ошибка: ', 'Error: ') + e.message)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const cur = routes[active]
 
   return (
     <>
       <h2>{tx('НАВИГАТОР', 'NAVIGATOR')}</h2>
-      <p className="dim">
-        {tx(
-          'Маршрут по автодорогам рисуется линией на карте. Время без учёта пробок. Светофоры и камеры — постоянные объекты из OpenStreetMap.',
-          'Road route is drawn as a line on the map. Time excludes traffic. Signals and cameras are static objects from OpenStreetMap.'
-        )}
-      </p>
 
-      <input
-        className="input"
-        style={{ textTransform: 'none' }}
-        value={from}
-        placeholder={tx('Откуда: город или координаты', 'From: city or coordinates')}
-        onChange={(e) => setFrom(e.target.value)}
-      />
-      <input
-        className="input"
-        style={{ textTransform: 'none' }}
-        value={to}
-        placeholder={tx('Куда: город или координаты', 'To: city or coordinates')}
-        onChange={(e) => setTo(e.target.value)}
-      />
-            <div className="chips">
-        <button className="chip on" disabled={busy} onClick={build}>{tx('Построить маршрут', 'Build route')}</button>
-        <button className="chip" disabled={busy} onClick={clearRoute}>{tx('Очистить', 'Clear')}</button>
-        <button className="chip" disabled={busy} onClick={loadObjects}>{tx('Объекты на дорогах', 'Road objects')}</button>
+      <div className="modeRow">
+        {([
+          ['car', tx('Авто', 'Car')],
+          ['foot', tx('Пешком', 'Walk')],
+          ['bike', tx('Велосипед', 'Bike')],
+        ] as [Mode, string][]).map(([m, label]) => (
+          <button key={m} className={'chip' + (mode === m ? ' on' : '')} onClick={() => setMode(m)}>
+            {label}
+          </button>
+        ))}
       </div>
 
-      {msg && <p className={msg.includes('Ошибка') || msg.includes('Error') ? 'err' : 'dim'}>{msg}</p>}
+      <Suggest
+        value={from}
+        placeholder={tx('Откуда', 'From')}
+        onChange={(v) => { setFrom(v); setFromPt(null) }}
+        onPick={(s) => { setFrom(s.label); setFromPt({ lat: s.lat, lng: s.lng, label: s.label }) }}
+      />
+      <Suggest
+        value={to}
+        placeholder={tx('Куда', 'To')}
+        onChange={(v) => { setTo(v); setToPt(null) }}
+        onPick={(s) => { setTo(s.label); setToPt({ lat: s.lat, lng: s.lng, label: s.label }) }}
+      />
 
-      {res && (
-        <>
-          <div className="stat">
-            <div><b>{res.km.toFixed(1)} км</b>{tx('расстояние', 'distance')}</div>
-            <div><b>{fmtTime(res.sec)}</b>{tx('в пути', 'travel time')}</div>
-          </div>
-          <h2>{tx('МАНЁВРЫ', 'STEPS')}</h2>
-          {res.steps.map((s, i) => (
-            <p key={i} className="dim">{i + 1}. {stepText(s)}</p>
-          ))}
-        </>
-      )}
+      <div className="chips">
+        <button className="chip on" disabled={busy} onClick={build}>{tx('Поехали', 'Go')}</button>
+        <button className="chip" disabled={busy} onClick={clearAll}>{tx('Очистить', 'Clear')}</button>
+      </div>
 
-      {objs.length > 0 && (
-        <>
-          <h2>{tx('СВЕТОФОРЫ И КАМЕРЫ', 'SIGNALS AND CAMERAS')}</h2>
-          {objs.slice(0, 60).map((o, i) => (
-            <button key={i} className="item" onClick={() => onFly(o.lng, o.lat)}>
-              {o.kind === 'camera' ? tx('Камера контроля скорости', 'Speed camera') : tx('Светофор', 'Traffic signal')}
-              <small>{o.lat.toFixed(4)}, {o.lng.toFixed(4)}</small>
+      {msg && <p className={msg.includes('Ошибка') || msg.includes('Route error') ? 'err' : 'dim'}>{msg}</p>}
+
+      {routes.length > 1 && (
+        <div className="chips">
+          {routes.map((r, i) => (
+            <button key={i} className={'routeOpt' + (i === active ? ' on' : '')} onClick={() => setActive(i)}>
+              <b>{fmtTime(r.sec)}</b>
+              <small>{r.km.toFixed(1)} км{i === 0 ? tx(' · быстрый', ' · fastest') : tx(' · альтернатива', ' · alternative')}</small>
             </button>
           ))}
-        </>
+        </div>
       )}
 
-      <h2>{tx('ЧЕГО ПОКА НЕТ', 'NOT AVAILABLE YET')}</h2>
-      <p className="dim">
-        {tx(
-          'Цвет светофоров и ДТП в реальном времени требуют платного провайдера трафика (TomTom, HERE) с ключом. Дорожные знаки и номера дорог появятся на следующем шаге.',
-          'Live signal colours and live accidents need a paid traffic provider (TomTom, HERE) with a key. Road signs and route numbers come in the next step.'
-        )}
-      </p>
+      {cur && (
+        <>
+          <div className="routeSummary">
+            <div><b>{fmtTime(cur.sec)}</b><small>{tx('в пути', 'travel time')}</small></div>
+            <div><b>{cur.km.toFixed(1)} км</b><small>{tx('расстояние', 'distance')}</small></div>
+          </div>
+          <h2>{tx('МАНЁВРЫ', 'STEPS')}</h2>
+          {cur.steps.map((s, i) => (
+            <div key={i} className="stepRow">
+              <span className="stepIcon">{stepIcon(s)}</span>
+              <span className="dim">{stepText(s)}</span>
+            </div>
+          ))}
+        </>
+      )}
     </>
   )
 }
