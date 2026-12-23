@@ -2,6 +2,7 @@ import './net'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import AuthGate from './AuthGate'
 import { installCrosshair } from './crosshair'
 import './index.css'
 import './map.css'
@@ -22,11 +23,14 @@ import './layout6.css'
 import './layout7.css'
 import './themes2.css'
 import './layout8.css'
+import './auth.css'
 
 installCrosshair()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <AuthGate>
+      <App />
+    </AuthGate>
   </StrictMode>
 )
