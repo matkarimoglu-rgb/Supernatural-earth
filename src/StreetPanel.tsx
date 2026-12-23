@@ -44,12 +44,12 @@ export default function StreetPanel({ getBounds, onCams }: Props) {
     }
   }
 
-  return (
+// КОНЕЦ ЧАСТИ 1
+    return (
     <>
       <h2>КАМЕРЫ С УЛИЦ</h2>
       <p className="dim">
-        Фото с уличных камер и автомобилей сообщества (Mapillary). Это не видео в реальном времени: каждое
-        фото снято в свою дату.
+        Фото с уличных камер и автомобилей сообщества (Mapillary). Это не видео в реальном времени: каждое фото снято в свою дату.
       </p>
       <div className="chips">
         <button className="chip on" disabled={busy} onClick={load}>
@@ -57,3 +57,7 @@ export default function StreetPanel({ getBounds, onCams }: Props) {
         </button>
       </div>
       <p className={msg.includes('ошибка') ? 'err' : 'dim'}>{msg}</p>
+      <p className="dim">Нажмите на точку на карте, чтобы увидеть дату, автора и открыть фото.</p>
+    </>
+  )
+}
