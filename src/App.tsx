@@ -111,9 +111,9 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [searchMsg, setSearchMsg] = useState('')
   const [target, setTarget] = useState<any>(null)
-  const [pick, setPick] = useState<{ from: [number, number] | null; to: [number, number] | null }>({ from: null, to: null })
   const [route, setRoute] = useState<[number, number][] | null>(null)
   const [ends, setEnds] = useState<[[number, number], [number, number]] | null>(null)
+  const [pick, setPick] = useState<{ from: [number, number] | null; to: [number, number] | null }>({ from: null, to: null })
   const [hist, setHist] = useState<FC | null>(null)
   const [histName, setHistName] = useState<string | null>(null)
   const [infoOpen, setInfoOpen] = useState(true)
@@ -169,7 +169,6 @@ export default function App() {
   function openModule(m: string) {
     setActive(m)
     setSelected(null)
-    if (m === 'NAVIGATOR') setGlobe(false)
     const want = SECTION_LAYERS[m] ?? []
     const nextVis: Record<string, boolean> = { quakes: false, events: false, planes: false, ships: false, trains: false, sats: false, cams: false }
     for (const id of want) nextVis[id] = true
@@ -190,6 +189,10 @@ export default function App() {
   }
 
   async function choosePoint(lng: number, lat: number) {
+    if (active === 'NAVIGATOR') {
+      setPick((p) => (!p.from || (p.from && p.to) ? { from: [lng, lat], to: null } : { from: p.from, to: [lng, lat] }))
+      return
+    }
     await choosePointFn(lng, lat, setPlace, setSearchMsg)
   }
 
@@ -217,6 +220,7 @@ export default function App() {
   const quakeMode: 'all' | 'tsunami' = kinds.quakes ? 'all' : 'tsunami'
   const isDossier = active === 'DOSSIER'
   const isTime = active === 'TIME MACHINE'
+  const isNav = active === 'NAVIGATOR'
   const planes = (loader.data.planes?.features ?? []) as any[]
   const icao = selected?.rows.find((r) => r[0] === 'ICAO24')?.[1]
   const allKindsOn = ALL_KINDS.every((k) => kinds[k])
@@ -270,7 +274,7 @@ export default function App() {
         />
       )}
       {isTime && <HistPanel name={histName} onData={setHist} onPick={setHistName} />}
-      {active === 'NAVIGATOR' && (
+      {isNav && (
         <NavPanel
           place={place}
           getBounds={() => bounds.current}
@@ -279,6 +283,8 @@ export default function App() {
             setRoute(routes && routes[idx] ? routes[idx].line : null)
             setEnds(e)
           }}
+          pick={pick}
+          onClearPick={() => setPick({ from: null, to: null })}
         />
       )}
       {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
@@ -340,6 +346,8 @@ export default function App() {
           target={target}
           route={route}
           ends={ends}
+          navMode={isNav}
+          pick={pick}
           evCats={eventsOn ? evCats : []}
           quakeMode={quakeMode}
           lang={lang}
