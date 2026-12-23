@@ -27,6 +27,7 @@ import './auth.css'
 
 installCrosshair()
 
+if (!localStorage.getItem('obsidian.theme')) { localStorage.setItem('obsidian.theme', 'spy'); document.body.className = 'theme-spy' }
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AuthGate>
