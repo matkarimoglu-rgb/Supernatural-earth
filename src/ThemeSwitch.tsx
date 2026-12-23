@@ -11,7 +11,7 @@ const THEMES: [string, string][] = [
 ]
 
 export default function ThemeSwitch() {
-  const [t, setT] = useState(() => localStorage.getItem('obsidian.theme') || 'glass')
+  const [t, setT] = useState(() => localStorage.getItem('obsidian.theme') || 'spy')
   useEffect(() => {
     document.body.className = 'theme-' + t
     localStorage.setItem('obsidian.theme', t)
