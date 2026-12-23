@@ -41,3 +41,34 @@ body.theme-spy .fphoto span {
 .froute small { color: #cfd4da; font-size: 11px; }
 .froute .fr { text-align: right; }
 .fplane { color: #ffd23f; font-size: 20px; }
+
+/* Экран входа: шпионский стиль */
+.authWrap {
+  background: #030506 !important;
+  font-family: ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace;
+}
+.authWrap::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; opacity: 0.08;
+  background: repeating-linear-gradient(0deg, #00ffd2 0 1px, transparent 1px 3px);
+}
+.authCard {
+  background: linear-gradient(160deg, rgba(6, 16, 18, 0.9), rgba(2, 6, 8, 0.95)) !important;
+  border: 1px solid rgba(0, 255, 210, 0.3) !important;
+  border-radius: 4px !important;
+  box-shadow: inset 0 0 24px rgba(0, 255, 210, 0.06), 0 0 22px rgba(0, 255, 210, 0.12) !important;
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+  color: #b8fff0;
+}
+.authCard .dim, .authCard p { color: #6fa89c !important; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.authCard .input {
+  border-radius: 2px !important; border-color: rgba(0, 255, 210, 0.35) !important;
+  background: rgba(0, 0, 0, 0.5) !important; color: #b8fff0 !important;
+}
+.authCard .glow, .authCard .chip {
+  border-radius: 2px !important; border-color: rgba(0, 255, 210, 0.5) !important;
+  color: #00ffd2 !important; background: rgba(4, 18, 20, 0.85) !important;
+  text-transform: uppercase; letter-spacing: 0.1em;
+  box-shadow: 0 0 12px rgba(0, 255, 210, 0.3);
+}
+.authCard .err { color: #ff9a9a !important; }
+.authWait { background: #030506 !important; color: #00ffd2 !important; }
