@@ -27,8 +27,8 @@ export default function StreetPanel({ getBounds, onCams }: Props) {
     setBusy(true)
     setMsg('Загрузка...')
     try {
-      const url = `/api/mapillary?w=${b.lomin}&s=${b.lamin}&e=${b.lomax}&n=${b.lamax}`
-      const r = await fetch(url)
+      const bbox = [b.lomin, b.lamin, b.lomax, b.lamax].join(',')
+      const r = await fetch(`/api/mapillary?bbox=${bbox}&pano=1`)
       const j = await r.json()
       if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status)
       onCams({ type: 'FeatureCollection', features: j.features })
@@ -57,7 +57,3 @@ export default function StreetPanel({ getBounds, onCams }: Props) {
         </button>
       </div>
       <p className={msg.includes('ошибка') ? 'err' : 'dim'}>{msg}</p>
-      <p className="dim">Нажмите на точку на карте, чтобы увидеть дату, автора и открыть фото.</p>
-    </>
-  )
-}
