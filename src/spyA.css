@@ -1,0 +1,180 @@
+/* Шпионская палитра: тема и все основные блоки интерфейса. Логика не меняется. */
+body.theme-spy {
+  --accent: #00ffd2;
+  --glow: rgba(0, 255, 210, 0.35);
+  --line: rgba(0, 255, 210, 0.28);
+  --text: #b8fff0;
+  --dim: #4f8a80;
+  font-family: ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace;
+  color: #b8fff0;
+  background: #030506;
+}
+
+body.theme-spy::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px);
+}
+
+/* Все панели и блоки: тёмное стекло, срезанные углы */
+body.theme-spy .glass,
+body.theme-spy .obsHead,
+body.theme-spy .side,
+body.theme-spy .info,
+body.theme-spy .ctrlwin,
+body.theme-spy .periodbar,
+body.theme-spy .colHead,
+body.theme-spy .navSug,
+body.theme-spy .authCard,
+body.theme-spy .syncBar,
+body.theme-spy .layersBox,
+body.theme-spy .routeSummary > div,
+body.theme-spy .stat,
+body.theme-spy .hstat {
+  background: linear-gradient(160deg, rgba(6, 12, 14, 0.92), rgba(2, 6, 8, 0.95)) !important;
+  border: 1px solid rgba(0, 255, 210, 0.3) !important;
+  border-radius: 4px !important;
+  color: #b8fff0 !important;
+  box-shadow: inset 0 0 22px rgba(0, 255, 210, 0.05), 0 0 14px rgba(0, 255, 210, 0.08) !important;
+}
+body.theme-spy .glass,
+body.theme-spy .info,
+body.theme-spy .side,
+body.theme-spy .ctrlwin,
+body.theme-spy .periodbar,
+body.theme-spy .authCard {
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+}
+
+/* Логотип, заголовки, подписи */
+body.theme-spy .logo {
+  color: #00ffd2 !important;
+  letter-spacing: 0.26em;
+  text-shadow: 0 0 10px rgba(0, 255, 210, 0.5);
+}
+body.theme-spy h2,
+body.theme-spy h3,
+body.theme-spy .colHead {
+  color: #00ffd2 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 12px;
+}
+body.theme-spy b,
+body.theme-spy strong { color: #d7fff6 !important; }
+body.theme-spy .dim,
+body.theme-spy small,
+body.theme-spy .stat span,
+body.theme-spy .hstat span { color: #4f8a80 !important; }
+body.theme-spy p,
+body.theme-spy li,
+body.theme-spy span,
+body.theme-spy div { color: inherit; }
+body.theme-spy .err { color: #ff9a9a !important; }
+
+/* Кнопки, чипы, пункты выбора */
+body.theme-spy .chip,
+body.theme-spy .glow,
+body.theme-spy .routeOpt,
+body.theme-spy .modebar .chip,
+body.theme-spy .navsub .chip,
+body.theme-spy .navSugItem {
+  border-radius: 2px !important;
+  border: 1px solid rgba(0, 255, 210, 0.4) !important;
+  color: #9ff7e6 !important;
+  background: rgba(4, 18, 20, 0.85) !important;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+  transition: box-shadow 0.15s, color 0.15s, background 0.15s;
+}
+body.theme-spy .chip:hover,
+body.theme-spy .glow:hover,
+body.theme-spy .routeOpt:hover,
+body.theme-spy .navSugItem:hover {
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(0, 255, 210, 0.45);
+}
+body.theme-spy .chip.on,
+body.theme-spy .glow.on,
+body.theme-spy .routeOpt.on {
+  color: #00ffd2 !important;
+  border-color: #00ffd2 !important;
+  box-shadow: 0 0 12px rgba(0, 255, 210, 0.35);
+}
+body.theme-spy .chip:disabled,
+body.theme-spy .glow:disabled,
+body.theme-spy .routeOpt:disabled {
+  opacity: 0.35;
+  box-shadow: none !important;
+}
+
+/* Поля ввода, выпадающие списки, ползунки */
+body.theme-spy .input,
+body.theme-spy .search,
+body.theme-spy select,
+body.theme-spy input,
+body.theme-spy textarea {
+  border-radius: 2px !important;
+  border: 1px solid rgba(0, 255, 210, 0.35) !important;
+  background: rgba(0, 0, 0, 0.5) !important;
+  color: #b8fff0 !important;
+  font-family: inherit;
+}
+body.theme-spy input::placeholder,
+body.theme-spy textarea::placeholder { color: #3d6e66 !important; }
+body.theme-spy input[type="range"] { accent-color: #00ffd2; background: transparent !important; border: 0 !important; }
+body.theme-spy .histRange { accent-color: #00ffd2; }
+
+/* Меню слева */
+body.theme-spy .nav { color: #7fd9c6 !important; border-radius: 2px; }
+body.theme-spy .nav:hover { color: #ffffff !important; background: rgba(0, 255, 210, 0.06); }
+body.theme-spy .nav.on {
+  color: #00ffd2 !important;
+  background: linear-gradient(90deg, rgba(0, 255, 210, 0.2), rgba(0, 255, 210, 0.03));
+  box-shadow: inset 3px 0 0 #00ffd2;
+}
+body.theme-spy .navsub { border-left: 1px solid rgba(0, 255, 210, 0.25); }
+
+/* Новости, списки, строки источников */
+body.theme-spy .item,
+body.theme-spy .srcrow {
+  border-bottom: 1px solid rgba(0, 255, 210, 0.12);
+  color: #b8fff0 !important;
+}
+body.theme-spy .item:hover { background: rgba(0, 255, 210, 0.05); }
+body.theme-spy .thumb { border: 1px solid rgba(0, 255, 210, 0.25); }
+
+/* Навигатор */
+body.theme-spy .stepRow { border-bottom: 1px solid rgba(0, 255, 210, 0.12); }
+body.theme-spy .stepIcon { color: #00ffd2 !important; border: 1px solid rgba(0, 255, 210, 0.4); }
+body.theme-spy .routeEnd { background: #00ffd2 !important; color: #021211 !important; box-shadow: 0 0 12px rgba(0, 255, 210, 0.6); }
+
+/* Всплывающая подсказка на карте */
+body.theme-spy .obs-tip {
+  background: rgba(4, 16, 18, 0.95) !important;
+  border: 1px solid rgba(0, 255, 210, 0.5) !important;
+  border-radius: 2px !important;
+  color: #b8fff0 !important;
+}
+
+/* Экран входа и синхронизация */
+body.theme-spy .authWrap,
+body.theme-spy .authWait { background: #030506 !important; color: #00ffd2 !important; }
+body.theme-spy .authCard .glow,
+body.theme-spy .authCard .chip { width: 100%; }
+body.theme-spy .badge,
+body.theme-spy .livebadge,
+body.theme-spy .searchmsg {
+  border: 1px solid rgba(0, 255, 210, 0.4) !important;
+  background: rgba(4, 16, 18, 0.9) !important;
+  color: #00ffd2 !important;
+  border-radius: 2px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+}
+body.theme-spy .sdot { box-shadow: 0 0 8px currentColor; }
