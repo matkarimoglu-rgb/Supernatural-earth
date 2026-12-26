@@ -121,3 +121,5 @@ body.theme-spy .obsActions .glow { height: 32px; padding: 0 12px; }
   body.theme-spy .obsRow1 .hstats { order: 4; }
   body.theme-spy .obsRow1 .obsActions { order: 5; }
 }
+.photoBox { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.photoImg { width: 100%; height: auto; border-radius: 10px; border: 1px solid rgba(120, 230, 210, 0.2); display: block; }
