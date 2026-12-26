@@ -1,21 +1,11 @@
 import { t, useLang } from './i18n'
-import ThemeSwitch from './ThemeSwitch'
 import Logo from './Logo'
-
-const TZS = [
-  'UTC', 'Asia/Tashkent', 'Europe/Moscow', 'Europe/London', 'Europe/Berlin', 'Europe/Istanbul',
-  'Asia/Dubai', 'Asia/Almaty', 'Asia/Kolkata', 'Asia/Shanghai', 'Asia/Tokyo',
-  'Australia/Sydney', 'America/New_York', 'America/Chicago', 'America/Los_Angeles',
-]
 
 type Props = {
   query: string
   setQuery: (s: string) => void
   onSearch: () => void
-  tz: string
-  setTz: (s: string) => void
   timeText: string
-  sources: number
 }
 
 export default function Header(p: Props) {
@@ -34,12 +24,7 @@ export default function Header(p: Props) {
           onChange={(e) => p.setQuery(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && p.onSearch()}
         />
-        <select className="search tz" aria-label={t('TZ')} value={p.tz} onChange={(e) => p.setTz(e.target.value)}>
-          {TZS.map((z) => <option key={z} value={z}>{z}</option>)}
-        </select>
         <div className="utc">{p.timeText}</div>
-        <ThemeSwitch />
-        <div className="utc">{t('SOURCES')}: {p.sources}</div>
       </div>
     </header>
   )
