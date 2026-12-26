@@ -86,6 +86,8 @@ const SECTION_LAYERS: Record<string, string[]> = {
   'WORLD EVENTS': [],
 }
 
+type Photo = { url: string; title: string; id: string }
+
 function clock(d: Date, tz: string): string {
   try { return d.toLocaleTimeString('en-GB', { timeZone: tz, hour12: false }) }
   catch { return d.toISOString().slice(11, 19) }
@@ -106,6 +108,7 @@ export default function App() {
   const [periodBusy, setPeriodBusy] = useState(false)
   const [place, setPlace] = usePersist<Place | null>('place', null)
   const [selected, setSelected] = useState<Sel | null>(null)
+  const [photo, setPhoto] = useState<Photo | null>(null)
   const [query, setQuery] = useState('')
   const [searchMsg, setSearchMsg] = useState('')
   const [target, setTarget] = useState<any>(null)
@@ -131,6 +134,12 @@ export default function App() {
     const tm = setInterval(() => applyPeriod(period), 5 * 60 * 1000)
     return () => clearInterval(tm)
   }, [period])
+
+  useEffect(() => {
+    const h = (e: Event) => setPhoto((e as CustomEvent).detail)
+    window.addEventListener('obs-photo', h)
+    return () => window.removeEventListener('obs-photo', h)
+  }, [])
 
   async function applyPeriod(days: number) {
     setPeriodBusy(true)
@@ -293,6 +302,19 @@ export default function App() {
       )}
       {SOON.includes(active) && <SoonPanel id={active} />}
 
+      {photo && photo.url && (
+        <div className="photoBox">
+          <h2>{photo.title}</h2>
+          <img className="photoImg" src={photo.url} alt={photo.title} />
+          <p className="dim">
+            <a href={'https://www.mapillary.com/app/?pKey=' + photo.id} target="_blank" rel="noreferrer">
+              {tx('Открыть в Mapillary', 'Open in Mapillary')}
+            </a>
+          </p>
+          <button className="chip" onClick={() => setPhoto(null)}>{tx('Закрыть фото', 'Close photo')}</button>
+        </div>
+      )}
+
       {selected && (
         <>
           <h2>{t('OBJECT')}</h2>
@@ -395,63 +417,4 @@ export default function App() {
               </button>
               {id === 'NATURAL EVENTS' && active === 'NATURAL EVENTS' && natOpen && (
                 <div className="navsub">
-                  <button className="chip" onClick={() => setNatOpen(false)}>{tx('Свернуть', 'Collapse')}</button>
-                  <button className={'chip' + (allKindsOn ? ' on' : '')} onClick={() => setKinds(initKinds())}>
-                    {t('ALL')}
-                  </button>
-                  {[...QUAKE_KINDS, ...EONET_KINDS].map((x) => (
-                    <button
-                      key={x.k}
-                      className={'chip' + (kinds[x.k] ? ' on' : '')}
-                      onClick={() => setKinds((k) => ({ ...k, [x.k]: !k[x.k] }))}
-                    >
-                      {t(x.t)}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </nav>
-
-        {isDossier && <DossierPage />}
-
-        {!isDossier && (
-          <main className="stage">
-            <div className="modebar">
-              <button className={'chip' + (globe ? ' on' : '')} onClick={() => setGlobe(true)}>3D</button>
-              <button className={'chip' + (!globe ? ' on' : '')} onClick={() => setGlobe(false)}>2D</button>
-            </div>
-            {!infoOpen && <button className="chip infotoggle" onClick={() => setInfoOpen(true)}>{t('INFO')}</button>}
-            {SOON.includes(active) && <div className="badge">{active}: {t('SOON_BADGE')}</div>}
-            {loader.live && (
-              <div className="livebadge">
-                {t('LIVE_NOTE')} ({loader.liveSec} {t('SEC')})
-              </div>
-            )}
-            {searchMsg && <div className="searchmsg">{searchMsg}</div>}
-          </main>
-        )}
-
-        {!isDossier && infoOpen && (
-          <div className="rightcol">
-            <Collapsible title={tx('ПЕРИОД И ЭКСПОРТ', 'PERIOD & EXPORT')}>
-              <PeriodBar
-                period={period}
-                onPeriod={changePeriod}
-                busy={periodBusy}
-                onExport={(ids, fmt) => exportData(ids, loader.data, fmt)}
-              />
-            </Collapsible>
-            <Collapsible title={t('PANEL')}>
-              {infoBody}
-            </Collapsible>
-            <div className="hideRow">
-              <button className="chip" onClick={() => setInfoOpen(false)}>{t('HIDE')}</button>
-            </div>
-          </div>
-        )}
-      </div>
-    </>
-  )
-}
+                  <button className="chip" onClick={() => setNatOpen(false)}>{tx('Свернуть',
