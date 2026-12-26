@@ -1,0 +1,100 @@
+/* Финальный дизайн, шаг 1: цвета, раскладка, кнопки. Загружается последним. */
+
+body.theme-spy {
+  --acc: #2ef2d0;
+  --acc-soft: rgba(46, 242, 208, 0.12);
+  --acc-ink: #03110e;
+  --muted2: #6a8680;
+  font-family: ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace;
+}
+
+/* Панели: тёмное стекло, без срезанных углов */
+body.theme-spy .glass,
+body.theme-spy .obsHead,
+body.theme-spy .side,
+body.theme-spy .info,
+body.theme-spy .ctrlwin,
+body.theme-spy .periodbar {
+  background: linear-gradient(170deg, rgba(14, 24, 28, 0.94), rgba(6, 11, 13, 0.96)) !important;
+  border: 1px solid rgba(120, 230, 210, 0.16) !important;
+  border-radius: 12px !important;
+  clip-path: none !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35) !important;
+  backdrop-filter: blur(12px);
+}
+
+/* Шапка: логотип слева, поиск по центру, время справа */
+body.theme-spy .obsHead { padding: 8px 14px !important; }
+body.theme-spy .obsRow1 { gap: 14px; }
+body.theme-spy .obsRow1 .search {
+  flex: 1 1 auto;
+  max-width: 420px;
+  margin: 0 auto;
+  height: 34px;
+  border-radius: 9px !important;
+  background: rgba(0, 0, 0, 0.35) !important;
+  border: 1px solid rgba(120, 230, 210, 0.16) !important;
+}
+body.theme-spy .logo {
+  color: var(--acc) !important;
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  text-shadow: none;
+}
+body.theme-spy .utc {
+  color: var(--muted2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Левая полоса: иконки, активный пункт тонкой линией */
+body.theme-spy .side { padding: 8px 6px !important; }
+body.theme-spy .nav {
+  color: var(--muted2) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+body.theme-spy .nav:hover {
+  color: #d4ece6 !important;
+  background: rgba(46, 242, 208, 0.06) !important;
+}
+body.theme-spy .nav.on {
+  color: var(--acc) !important;
+  background: var(--acc-soft) !important;
+  box-shadow: inset 2px 0 0 var(--acc) !important;
+}
+
+/* Правая колонка: группы с тонким разделителем */
+body.theme-spy .rightcol { gap: 10px; }
+body.theme-spy .colWrap { gap: 6px; }
+body.theme-spy .colHead {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(120, 230, 210, 0.14) !important;
+  border-radius: 0 !important;
+  padding: 8px 2px !important;
+  color: var(--muted2) !important;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  box-shadow: none !important;
+}
+body.theme-spy .colHead:hover { color: var(--acc) !important; }
+body.theme-spy .colBody { padding: 4px 2px; }
+body.theme-spy .info { padding: 12px !important; }
+
+/* Главная кнопка: заливка акцентом */
+body.theme-spy .glow {
+  background: var(--acc) !important;
+  color: var(--acc-ink) !important;
+  border: 0 !important;
+  border-radius: 9px !important;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  box-shadow: none !important;
+}
+body.theme-spy .glow.on {
+  background: var(--acc-soft) !important;
+  color: var(--acc)
