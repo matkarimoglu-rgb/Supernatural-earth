@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
 import { setLang, useLang, getLang } from './i18n'
 import { tx } from './lang'
 import ThemeSwitch from './ThemeSwitch'
 import SourceList from './SourceList'
 import { Result } from './sources'
+import { supa } from './supa'
+import { signOutClean } from './cloudSync'
 
 const TZS = [
   'UTC', 'Asia/Tashkent', 'Europe/Moscow', 'Europe/London', 'Europe/Berlin', 'Europe/Istanbul',
@@ -21,6 +24,23 @@ type Props = {
 export default function SettingsPanel({ tz, setTz, results, lastUpdate, satMsg }: Props) {
   useLang()
   const lang = getLang()
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    if (!supa) return
+    supa.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? ''))
+  }, [])
+
+  async function logout() {
+    setBusy(true)
+    setErr('')
+    const e = await signOutClean()
+    setBusy(false)
+    if (e) setErr(e)
+  }
+
   return (
     <>
       <h2>{tx('НАСТРОЙКИ', 'SETTINGS')}</h2>
@@ -44,12 +64,19 @@ export default function SettingsPanel({ tz, setTz, results, lastUpdate, satMsg }
         <button className={'chip' + (lang === 'ru' ? ' on' : '')} onClick={() => setLang('ru')}>Русский</button>
         <button className={'chip' + (lang === 'en' ? ' on' : '')} onClick={() => setLang('en')}>English</button>
       </div>
-      <p className="dim">{tx('Язык меняет все разделы приложения целиком.', 'The language changes every section of the app.')}</p>
 
       <SourceList results={results} lastUpdate={lastUpdate} satMsg={satMsg} />
 
+      <h2>{tx('АККАУНТ', 'ACCOUNT')}</h2>
+      <div className="setRow">
+        <span className="dim">{email || tx('не выполнен вход', 'not signed in')}</span>
+        <button className="chip" disabled={busy || !supa} onClick={logout}>
+          {busy ? tx('СОХРАНЕНИЕ...', 'SAVING...') : tx('Выйти', 'Sign out')}
+        </button>
+      </div>
+      {err && <p className="err">{err}</p>}
       <p className="dim">
-        {tx('Вход по почте и паролю. Выход — кнопка внизу экрана.', 'Sign in with email and password. Sign out is at the bottom of the screen.')}
+        {tx('Перед выходом изменения сохраняются в облако, данные с этого устройства удаляются.', 'Changes are saved to the cloud before sign-out, and local data is removed from this device.')}
       </p>
     </>
   )
