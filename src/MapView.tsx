@@ -7,8 +7,7 @@ import { addTerrain, addTimeLines, applyTheme } from './layers2'
 import { drawIcon, ICON_IDS, EVENT_ICON } from './iconset'
 import { satDescribe } from './satellites'
 import { tx } from './lang'
-
-const GLASS_RIM = true
+import { openStreetViewer } from './streetViewer'
 
 type PickState = { from: [number, number] | null; to: [number, number] | null }
 
@@ -59,15 +58,14 @@ const ELEV: Record<string, any> = {
   planes: ['coalesce', ['get', 'alt'], 0],
   sats: ['*', ['coalesce', ['get', 'alt'], 0], 1000],
 }
-
 const NAME_RU: any = ['coalesce', ['get', 'name:ru'], ['get', 'name:nonlatin'], ['get', 'name']]
+const EMPTY_LINE: any = { type: 'FeatureCollection', features: [] }
 
 function setLabels(map: maplibregl.Map, lang: 'ru' | 'en') {
   const expr: any = lang === 'en'
     ? ['coalesce', ['get', 'name:en'], ['get', 'name']]
     : [
-        'format',
-        NAME_RU, {},
+        'format', NAME_RU, {},
         ['case', ['all', ['has', 'name:en'], ['!=', ['get', 'name:en'], NAME_RU]], ['concat', '\n', ['get', 'name:en']], ''],
         { 'font-scale': 0.8 },
       ]
@@ -195,20 +193,46 @@ function camDescribe(p: any): Sel {
   }
 }
 
-const EMPTY_LINE: any = { type: 'FeatureCollection', features: [] }
-
 export default function MapView(props: Props) {
   const box = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markerRef = useRef<maplibregl.Marker | null>(null)
   const endMarkers = useRef<maplibregl.Marker[]>([])
   const pickMarkers = useRef<maplibregl.Marker[]>([])
+  const viewerRef = useRef<{ remove: () => void } | null>(null)
   const readyRef = useRef(false)
   const frame = useRef<Record<string, FC | undefined>>({})
   const p = useRef(props)
   p.current = props
 
-  // Режим навигатора разрешает наклон карты (3D), обычный режим — плоский вид
+  // Просмотр улицы закрывается при клике на карту, перемещении и смене раздела
+  const clearCam = () => {
+    viewerRef.current?.remove()
+    viewerRef.current = null
+  }
+
+  const showCam = (f: any) => {
+    const el = box.current
+    if (!el) return
+    clearCam()
+    viewerRef.current = openStreetViewer(el, f)
+  }
+
+  // Ближайшая камера к точке клика
+  const camAt = (pt: maplibregl.Point) => {
+    const map = mapRef.current
+    if (!map || !map.getLayer('cams')) return null
+    const feats = map.queryRenderedFeatures([[pt.x - 22, pt.y - 22], [pt.x + 22, pt.y + 22]], { layers: ['cams'] })
+    let best: any = null
+    let bd = Infinity
+    for (const f of feats) {
+      const q = map.project((f.geometry as any).coordinates as [number, number])
+      const d = (q.x - pt.x) ** 2 + (q.y - pt.y) ** 2
+      if (d < bd) { bd = d; best = f }
+    }
+    return best
+  }
+
   const applyMode = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
@@ -216,13 +240,8 @@ export default function MapView(props: Props) {
     const nav = p.current.navMode
     try { map.setProjection({ type: g ? 'globe' : 'mercator' }) } catch {}
     map.setMaxPitch(nav ? 60 : 0)
-    if (nav) {
-      map.dragRotate.enable()
-      map.touchPitch.enable()
-    } else {
-      map.dragRotate.disable()
-      map.touchPitch.disable()
-    }
+    if (nav) { map.dragRotate.enable(); map.touchPitch.enable() }
+    else { map.dragRotate.disable(); map.touchPitch.disable() }
     map.dragPan.enable()
     map.touchZoomRotate.enable()
     map.touchZoomRotate.disableRotation()
@@ -290,20 +309,18 @@ export default function MapView(props: Props) {
     for (const m of endMarkers.current) m.remove()
     endMarkers.current = []
     const ends = p.current.ends
-    if (ends) {
-      ends.forEach(([lng, lat], i) => {
-        const el = document.createElement('div')
-        el.className = 'routeEnd'
-        el.textContent = i === 0 ? 'A' : 'B'
-        endMarkers.current.push(new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map))
-      })
-      const b = new maplibregl.LngLatBounds(ends[0], ends[1])
-      if (line) for (const c of line) b.extend(c as [number, number])
-      map.fitBounds(b, { padding: 80, duration: 900, maxZoom: 9 })
-    }
+    if (!ends) return
+    ends.forEach(([lng, lat], i) => {
+      const el = document.createElement('div')
+      el.className = 'routeEnd'
+      el.textContent = i === 0 ? 'A' : 'B'
+      endMarkers.current.push(new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map))
+    })
+    const b = new maplibregl.LngLatBounds(ends[0], ends[1])
+    if (line) for (const c of line) b.extend(c as [number, number])
+    map.fitBounds(b, { padding: { top: 80, bottom: 80, left: 380, right: 80 }, duration: 900, maxZoom: 10, pitch: p.current.navMode ? 45 : 0 })
   }
 
-  // Точки, выбранные кликом: показываем A и B до построения маршрута
   const applyPick = () => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
@@ -362,9 +379,8 @@ export default function MapView(props: Props) {
       for (const k of ICON_IDS) {
         if (!map.hasImage(k)) map.addImage(k, drawIcon(k), { pixelRatio: 2 })
       }
-      const firstSym = map.getStyle().layers.find((l) => l.type === 'symbol')
-      const firstSymId = firstSym?.id
-      const font = (firstSym?.layout as any)?.['text-font']
+      const firstSymId = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
+      const font = (map.getStyle().layers.find((l) => l.type === 'symbol') as any)?.layout?.['text-font']
 
       map.addSource('hist', { type: 'geojson', data: EMPTY as any })
       map.addLayer({
@@ -393,23 +409,19 @@ export default function MapView(props: Props) {
           visibility: 'none',
           ...(font ? { 'text-font': font } : {}),
         } as any,
-        paint: {
-          'text-color': '#fff1cc',
-          'text-halo-color': 'rgba(10,10,12,0.85)',
-          'text-halo-width': 1.6,
-        },
+        paint: { 'text-color': '#fff1cc', 'text-halo-color': 'rgba(10,10,12,0.85)', 'text-halo-width': 1.6 },
       })
 
       map.addSource('route', { type: 'geojson', data: EMPTY_LINE })
       map.addLayer({
         id: 'route-casing', type: 'line', source: 'route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': 'rgba(0,0,0,0.55)', 'line-width': 8 },
+        paint: { 'line-color': 'rgba(0,0,0,0.6)', 'line-width': 9 },
       }, firstSymId)
       map.addLayer({
         id: 'route-line', type: 'line', source: 'route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#ffd23f', 'line-width': 4.5, 'line-opacity': 0.95 },
+        paint: { 'line-color': '#ff4d3d', 'line-width': 5, 'line-opacity': 0.95 },
       }, firstSymId)
 
       for (const l of ALL) {
@@ -440,19 +452,18 @@ export default function MapView(props: Props) {
       addTimeLines(map)
       addGeoLayers(map, (s) => p.current.onInfo(s)).catch((err) => console.warn('Слои границ не загружены:', err))
 
-      if (GLASS_RIM) {
-        try {
-          ;(map as any).setSky({
-            'sky-color': '#8f9aa6',
-            'horizon-color': '#d7dde3',
-            'fog-color': '#c7ced6',
-            'sky-horizon-blend': 0.5,
-            'horizon-fog-blend': 0.5,
-            'fog-ground-blend': 0.1,
-            'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0],
-          })
-        } catch {}
-      }
+      try {
+        ;(map as any).setSky({
+          'sky-color': '#8f9aa6',
+          'horizon-color': '#d7dde3',
+          'fog-color': '#c7ced6',
+          'sky-horizon-blend': 0.5,
+          'horizon-fog-blend': 0.5,
+          'fog-ground-blend': 0.1,
+          'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0],
+        })
+      } catch {}
+
       readyRef.current = true
       applyMode()
       apply()
@@ -472,19 +483,23 @@ export default function MapView(props: Props) {
     }
 
     map.on('click', (e) => {
+      const cam = camAt(e.point)
+      if (cam) {
+        showCam(cam)
+        return
+      }
+      clearCam()
       const hit = hitAt(e.point)
       if (hit) {
         const id = hit.layer.id
         const c = (hit.geometry as any).coordinates
-        if (id === 'cams') {
-          p.current.onSelect(camDescribe(hit.properties))
-          window.dispatchEvent(new CustomEvent('obs-photo', { detail: { url: hit.properties.thumb, title: tx('Фото с улицы', 'Street photo'), id: hit.properties.id } }))
-        }
-        else p.current.onSelect(id === 'sats' ? satDescribe(hit.properties, c) : describe(id, hit.properties, c))
+        p.current.onSelect(id === 'sats' ? satDescribe(hit.properties, c) : describe(id, hit.properties, c))
         return
       }
       p.current.onPoint(e.lngLat.lng, e.lngLat.lat)
     })
+
+    map.on('movestart', clearCam)
 
     map.on('mousemove', (e) => {
       p.current.onCursor(e.lngLat.lng, e.lngLat.lat)
@@ -514,12 +529,14 @@ export default function MapView(props: Props) {
       for (const m of pickMarkers.current) m.remove()
       endMarkers.current = []
       pickMarkers.current = []
+      clearCam()
       map.remove()
       tip.remove()
     }
   }, [])
 
   useEffect(() => {
+    clearCam()
     frame.current.planes = undefined
     frame.current.ships = undefined
     apply()
