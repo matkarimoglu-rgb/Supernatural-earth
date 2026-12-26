@@ -117,7 +117,7 @@ export default function App() {
   const [hist, setHist] = useState<FC | null>(null)
   const [histName, setHistName] = useState<string | null>(null)
   const [infoOpen, setInfoOpen] = useState(true)
-  const [navMini, setNavMini] = useState(false)
+  const [navMini, setNavMini] = useState(true)
   const [skyPos, setSkyPos] = useState({ lat: 41.3, lng: 64.5 })
   const bounds = useRef<Bounds | null>(null)
 
