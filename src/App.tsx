@@ -290,8 +290,9 @@ export default function App() {
       {active === 'NATURAL EVENTS' && <EventsPanel data={loader.data} onPick={pickFeature} />}
       {active === 'WORLD EVENTS' && <NewsPanel place={place} />}
       {active === 'PEOPLE SEARCH' && <InfoSearch />}
-      {active === 'SETTINGS' && <SettingsPanel />}
-      {SOON.includes(active) && <SoonPanel id={active} />}
+      {active === 'SETTINGS' && (
+        <SettingsPanel tz={tz} setTz={setTz} results={loader.results} lastUpdate={loader.lastUpdate} satMsg={loader.satMsg} />
+      )}      {SOON.includes(active) && <SoonPanel id={active} />}
 
       {selected && (
         <>
