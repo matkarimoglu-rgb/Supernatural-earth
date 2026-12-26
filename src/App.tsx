@@ -367,10 +367,7 @@ export default function App() {
           query={query}
           setQuery={setQuery}
           onSearch={search}
-          tz={tz}
-          setTz={setTz}
           timeText={clock(now, tz)}
-          sources={loader.okCount}
         />
 
         <nav className="glass side">
