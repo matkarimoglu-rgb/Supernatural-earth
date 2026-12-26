@@ -24,10 +24,17 @@ import './layout7.css'
 import './themes2.css'
 import './layout8.css'
 import './auth.css'
+import './spyA.css'
+import './railA.css'
+import './finalA.css'
+
+if (!localStorage.getItem('obsidian.theme')) {
+  localStorage.setItem('obsidian.theme', 'spy')
+  document.body.className = 'theme-spy'
+}
 
 installCrosshair()
 
-if (!localStorage.getItem('obsidian.theme')) { localStorage.setItem('obsidian.theme', 'spy'); document.body.className = 'theme-spy' }
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AuthGate>
