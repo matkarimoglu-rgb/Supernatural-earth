@@ -98,3 +98,26 @@ body.theme-spy .glow {
 body.theme-spy .glow.on {
   background: var(--acc-soft) !important;
   color: var(--acc)
+
+  /* Шапка в одну строку: бренд, поиск, данные, кнопки, время */
+body.theme-spy .obsRow1 {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+body.theme-spy .obsRow1 .search { flex: 1 1 200px; min-width: 160px; }
+body.theme-spy .obsRow1 .hstats { display: flex; gap: 8px; flex: none; }
+body.theme-spy .obsRow1 .hstat { min-width: 84px; padding: 5px 9px; }
+body.theme-spy .obsActions { display: flex; gap: 6px; flex: none; }
+body.theme-spy .obsActions .glow { height: 32px; padding: 0 12px; }
+
+/* Узкий экран: поиск на всю ширину сверху, данные и кнопки под ним */
+@media (max-width: 1100px) {
+  body.theme-spy .obsRow1 { flex-wrap: wrap; }
+  body.theme-spy .obsRow1 .brand { order: 1; }
+  body.theme-spy .obsRow1 .utc { order: 2; margin-left: auto; }
+  body.theme-spy .obsRow1 .search { order: 3; flex: 1 1 100%; }
+  body.theme-spy .obsRow1 .hstats { order: 4; }
+  body.theme-spy .obsRow1 .obsActions { order: 5; }
+}
