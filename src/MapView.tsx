@@ -476,7 +476,10 @@ export default function MapView(props: Props) {
       if (hit) {
         const id = hit.layer.id
         const c = (hit.geometry as any).coordinates
-        if (id === 'cams') p.current.onSelect(camDescribe(hit.properties))
+        if (id === 'cams') {
+          p.current.onSelect(camDescribe(hit.properties))
+          window.dispatchEvent(new CustomEvent('obs-photo', { detail: { url: hit.properties.thumb, title: tx('Фото с улицы', 'Street photo'), id: hit.properties.id } }))
+        }
         else p.current.onSelect(id === 'sats' ? satDescribe(hit.properties, c) : describe(id, hit.properties, c))
         return
       }
