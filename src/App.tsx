@@ -328,8 +328,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      <SourceList results={loader.results} lastUpdate={loader.lastUpdate} satMsg={loader.satMsg} />
     </div>
   )
 
