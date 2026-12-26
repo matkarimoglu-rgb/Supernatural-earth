@@ -368,6 +368,13 @@ export default function App() {
           setQuery={setQuery}
           onSearch={search}
           timeText={clock(now, tz)}
+          place={place}
+          loading={periodBusy || loader.loading}
+          onUpdate={updateAll}
+          live={loader.live}
+          onLive={() => loader.setLive(!loader.live)}
+          liveSec={loader.liveSec}
+          onCycle={loader.cycleLiveSec}
         />
 
         <nav className="glass side">
