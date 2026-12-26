@@ -436,16 +436,6 @@ export default function App() {
 
         {!isDossier && infoOpen && (
           <div className="rightcol">
-            <Collapsible title={tx('ОБЩЕЕ', 'OVERVIEW')}>
-              <ControlWin
-                place={place}
-                loading={periodBusy || loader.loading}
-                onUpdate={updateAll}
-                live={loader.live}
-                onLive={() => loader.setLive(!loader.live)}
-                liveSec={loader.liveSec}
-                onCycle={loader.cycleLiveSec}
-              />
             </Collapsible>
             <Collapsible title={tx('ПЕРИОД И ЭКСПОРТ', 'PERIOD & EXPORT')}>
               <PeriodBar
