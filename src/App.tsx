@@ -1,7 +1,3 @@
-
-
-App
- · TSX
 import { useEffect, useRef, useState } from 'react'
 import MapView from './MapView'
 import Icon from './icons'
@@ -32,20 +28,20 @@ import { tx } from './lang'
 import { describe, Sel, Bounds, FC } from './sources'
 import { useDataLoader } from './useDataLoader'
 import { choosePointFn, searchFn } from './geoSearch'
- 
+
 const NAV = [
   'COMMAND CENTER', 'AIR TRAFFIC', 'MARITIME', 'LAND TRANSPORT', 'WEATHER', 'STREET CAMS',
   'NATURAL EVENTS', 'WORLD EVENTS', 'TIME MACHINE', 'NAVIGATOR', 'DOSSIER', 'PEOPLE SEARCH', 'DATA VAULT', 'SETTINGS',
 ]
- 
+
 function navLabel(id: string): string {
   if (id === 'PEOPLE SEARCH') return tx('ПОИСК ЛЮДЕЙ', 'PEOPLE SEARCH')
   return t(id)
 }
- 
+
 const SOON = ['DATA VAULT']
 const PERIOD_IDS = ['quakes', 'events']
- 
+
 const QUAKE_KINDS = [{ k: 'quakes', t: 'EQ' }, { k: 'tsunami', t: 'TSUNAMI' }]
 const EONET_KINDS: { k: string; t: string; cats: string[] }[] = [
   { k: 'Wildfires', t: 'FIRES', cats: ['Wildfires'] },
@@ -59,16 +55,16 @@ const EONET_KINDS: { k: string; t: string; cats: string[] }[] = [
   { k: 'Temperature Extremes', t: 'TEMP', cats: ['Temperature Extremes'] },
 ]
 const ALL_KINDS = [...QUAKE_KINDS, ...EONET_KINDS].map((x) => x.k)
- 
+
 function initKinds(): Record<string, boolean> {
   return Object.fromEntries(ALL_KINDS.map((k) => [k, true])) as Record<string, boolean>
 }
- 
+
 function evCatsOf(k: Record<string, boolean>): string[] | null {
   if (EONET_KINDS.every((x) => k[x.k])) return null
   return EONET_KINDS.filter((x) => k[x.k]).flatMap((x) => x.cats)
 }
- 
+
 const LAYER_CHIPS = [
   { id: 'quakes', key: 'EQ' },
   { id: 'planes', key: 'PLANES' },
@@ -76,7 +72,7 @@ const LAYER_CHIPS = [
   { id: 'trains', key: 'TRAINS' },
   { id: 'sats', key: 'SATS' },
 ]
- 
+
 const SECTION_LAYERS: Record<string, string[]> = {
   'COMMAND CENTER': ['quakes', 'events', 'planes', 'ships', 'trains'],
   'AIR TRAFFIC': ['planes'],
@@ -89,14 +85,14 @@ const SECTION_LAYERS: Record<string, string[]> = {
   'WEATHER': ['quakes', 'events'],
   'WORLD EVENTS': [],
 }
- 
+
 type Photo = { url: string; title: string; id: string }
- 
+
 function clock(d: Date, tz: string): string {
   try { return d.toLocaleTimeString('en-GB', { timeZone: tz, hour12: false }) }
   catch { return d.toISOString().slice(11, 19) }
 }
- 
+
 export default function App() {
   const lang = useLang()
   const [active, setActive] = usePersist<string>('active', 'COMMAND CENTER')
@@ -125,26 +121,26 @@ export default function App() {
   const [navMini, setNavMini] = useState(true)
   const [skyPos, setSkyPos] = useState({ lat: 41.3, lng: 64.5 })
   const bounds = useRef<Bounds | null>(null)
- 
+
   const loader = useDataLoader(vis, bounds, setSearchMsg)
- 
+
   useEffect(() => {
     const tm = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(tm)
   }, [])
- 
+
   useEffect(() => {
     applyPeriod(period)
     const tm = setInterval(() => applyPeriod(period), 5 * 60 * 1000)
     return () => clearInterval(tm)
   }, [period])
- 
+
   useEffect(() => {
     const h = (e: Event) => setPhoto((e as CustomEvent).detail)
     window.addEventListener('obs-photo', h)
     return () => window.removeEventListener('obs-photo', h)
   }, [])
- 
+
   async function applyPeriod(days: number) {
     setPeriodBusy(true)
     try {
@@ -161,22 +157,22 @@ export default function App() {
       setPeriodBusy(false)
     }
   }
- 
+
   function changePeriod(days: number) {
     setPeriod(days)
   }
- 
+
   async function updateAll() {
     await loader.updateData()
     await applyPeriod(period)
   }
- 
+
   function refreshIds(ids: string[]) {
     const other = ids.filter((i) => !PERIOD_IDS.includes(i))
     if (other.length) loader.updateIds(other)
     if (ids.some((i) => PERIOD_IDS.includes(i))) applyPeriod(period)
   }
- 
+
   function openModule(m: string) {
     setActive(m)
     setSelected(null)
@@ -190,7 +186,7 @@ export default function App() {
     if (m === 'LAND TRANSPORT') setTarget({ lat: 63.0, lng: 26.0, zoom: 4.6, n: Date.now() })
     if (want.length) setTimeout(() => refreshIds(want), 0)
   }
- 
+
   function toggleNatural() {
     if (active === 'NATURAL EVENTS') setNatOpen((o) => !o)
     else {
@@ -198,7 +194,7 @@ export default function App() {
       setNatOpen(true)
     }
   }
- 
+
   async function choosePoint(lng: number, lat: number) {
     if (active === 'NAVIGATOR') {
       setPick((p) => (!p.from || (p.from && p.to) ? { from: [lng, lat], to: null } : { from: p.from, to: [lng, lat] }))
@@ -206,25 +202,25 @@ export default function App() {
     }
     await choosePointFn(lng, lat, setPlace, setSearchMsg)
   }
- 
+
   async function search() {
     const q = query.trim()
     if (!q) return
     await searchFn(q, setTarget, setPlace, setSearchMsg, choosePoint)
   }
- 
+
   function centerPlace() {
     const b = bounds.current
     if (!b) return
     choosePoint((b.lomin + b.lomax) / 2, (b.lamin + b.lamax) / 2)
   }
- 
+
   function pickFeature(layer: string, f: any) {
     const c = f.geometry.coordinates
     setSelected(describe(layer, f.properties, c))
     setTarget({ lng: c[0], lat: c[1], zoom: ['planes', 'ships', 'trains'].includes(layer) ? 8 : 5, n: Date.now() })
   }
- 
+
   const evCats = evCatsOf(kinds)
   const eventsOn = evCats === null || evCats.length > 0
   const quakeOn = !!(kinds.quakes || kinds.tsunami)
@@ -235,11 +231,11 @@ export default function App() {
   const planes = (loader.data.planes?.features ?? []) as any[]
   const icao = selected?.rows.find((r) => r[0] === 'ICAO24')?.[1]
   const allKindsOn = ALL_KINDS.every((k) => kinds[k])
- 
+
   const effVis = isTime
     ? { quakes: false, events: false, planes: false, ships: false, trains: false, sats: false, cams: false }
     : { ...vis, quakes: !!vis.quakes && quakeOn, events: !!vis.events && eventsOn }
- 
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
@@ -261,7 +257,7 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
- 
+
   const infoBody = (
     <div className="glass info">
       {active === 'COMMAND CENTER' && <CommandPanel place={place} data={loader.data} />}
@@ -305,7 +301,7 @@ export default function App() {
         <SettingsPanel tz={tz} setTz={setTz} results={loader.results} lastUpdate={loader.lastUpdate} satMsg={loader.satMsg} />
       )}
       {SOON.includes(active) && <SoonPanel id={active} />}
- 
+
       {photo && photo.url && (
         <div className="photoBox">
           <h2>{photo.title}</h2>
@@ -318,7 +314,7 @@ export default function App() {
           <button className="chip" onClick={() => setPhoto(null)}>{tx('Закрыть фото', 'Close photo')}</button>
         </div>
       )}
- 
+
       {selected && (
         <>
           <h2>{t('OBJECT')}</h2>
@@ -332,7 +328,7 @@ export default function App() {
           {icao && <FlightCard icao={icao} callsign={selected.title} />}
         </>
       )}
- 
+
       {active === 'COMMAND CENTER' && (
         <div className="layersBox">
           <h2>{t('LAYERS')}</h2>
@@ -355,7 +351,7 @@ export default function App() {
       )}
     </div>
   )
- 
+
   return (
     <>
       {globe ? <Sky lat={skyPos.lat} lng={skyPos.lng} /> : <div className="flatbg" />}
@@ -386,7 +382,7 @@ export default function App() {
           }}
         />
       </div>
- 
+
       <div key={lang} className={'app' + (infoOpen ? '' : ' closed') + (navMini ? ' mini' : '')}>
         <Header
           query={query}
@@ -401,7 +397,7 @@ export default function App() {
           liveSec={loader.liveSec}
           onCycle={loader.cycleLiveSec}
         />
- 
+
         <nav className="glass side">
           <button className="nav navtoggle" title={navMini ? t('EXPAND') : t('COLLAPSE')} onClick={() => setNavMini(!navMini)}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -439,9 +435,9 @@ export default function App() {
             </div>
           ))}
         </nav>
- 
+
         {isDossier && <DossierPage />}
- 
+
         {!isDossier && (
           <main className="stage">
             <div className="modebar">
@@ -458,7 +454,7 @@ export default function App() {
             {searchMsg && <div className="searchmsg">{searchMsg}</div>}
           </main>
         )}
- 
+
         {!isDossier && infoOpen && (
           <div className="rightcol">
             <Collapsible title={tx('ПЕРИОД И ЭКСПОРТ', 'PERIOD & EXPORT')}>
@@ -481,4 +477,3 @@ export default function App() {
     </>
   )
 }
- 
