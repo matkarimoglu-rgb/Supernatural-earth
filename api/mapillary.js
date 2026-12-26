@@ -18,11 +18,10 @@ export default async function handler(req, res) {
     return
   }
 
-  const fields = 'id,captured_at,computed_compass_angle,creator_username,is_pano,geometry'
-  const panoFilter = pano === '1' ? '&is_pano=true' : ''
+  const fields = 'id,captured_at,computed_compass_angle,creator_username,is_pano,geometry,thumb_1024_url'
   const url =
     `https://graph.mapillary.com/images?access_token=${encodeURIComponent(token)}` +
-    `&bbox=${w},${s},${e},${n}&fields=${fields}&limit=200${panoFilter}`
+    `&bbox=${w},${s},${e},${n}&fields=${fields}&limit=200`
 
   try {
     const r = await fetch(url)
@@ -31,19 +30,20 @@ export default async function handler(req, res) {
       return
     }
     const j = await r.json()
-    const features = (j.data || [])
-      .filter((x) => x.geometry?.coordinates)
-      .map((x) => ({
-        type: 'Feature',
-        geometry: x.geometry,
-        properties: {
-          id: x.id,
-          captured: x.captured_at,
-          track: x.computed_compass_angle,
-          creator: x.creator_username,
-          pano: !!x.is_pano,
-        },
-      }))
+    let items = (j.data || []).filter((x) => x.geometry?.coordinates)
+    if (pano === '1') items = items.filter((x) => x.is_pano)
+    const features = items.map((x) => ({
+      type: 'Feature',
+      geometry: x.geometry,
+      properties: {
+        id: x.id,
+        captured: x.captured_at,
+        track: x.computed_compass_angle,
+        creator: x.creator_username,
+        pano: !!x.is_pano,
+        thumb: x.thumb_1024_url || '',
+      },
+    }))
     res.setHeader('Cache-Control', 's-maxage=300')
     res.status(200).json({ type: 'FeatureCollection', features })
   } catch (err) {
